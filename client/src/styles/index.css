@@ -1,0 +1,76 @@
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: var(--chalk);
+    color: var(--ink);
+    font-family: 'Mukta', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--chalk);
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--shutter);
+    outline-offset: 2px;
+  }
+}
+
+.shutter-bg {
+  background-color: var(--shutter);
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.07) 0 2px,
+    transparent 2px 10px
+  );
+}
+
+.shutter-bg-closed {
+  background-color: #8A8FA3;
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(22, 19, 14, 0.14) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+.shutter-surface :focus-visible {
+  outline-color: var(--signboard);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 196, 0, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(255, 196, 0, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 196, 0, 0);
+  }
+}
+
+.new-order-pulse {
+  animation: pulse-ring 1.6s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-order-pulse {
+    animation: none;
+  }
+}

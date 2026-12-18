@@ -1,0 +1,96 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import mongoose from 'mongoose';
+import { MenuItem } from '../models/MenuItem.js';
+import { requireAuth } from '../middleware/auth.js';
+import { validate } from '../middleware/validate.js';
+import { AppError } from '../middleware/error.js';
+
+const router = Router();
+
+const objectIdParam = z.object({
+  id: z.string().refine((v) => mongoose.Types.ObjectId.isValid(v), 'Invalid item id'),
+});
+
+const createItemSchema = z.object({
+  name: z.string().trim().min(1, 'Item name is required').max(40),
+  price: z.number().int().min(1, 'Price must be at least ₹1').max(9999),
+  category: z.string().trim().min(1).max(20).optional().default('Menu'),
+  emoji: z.string().trim().min(1).max(8).optional().default('🍽️'),
+  isAvailable: z.boolean().optional().default(true),
+  sortOrder: z.number().int().optional(),
+});
+
+const updateItemSchema = z.object({
+  name: z.string().trim().min(1).max(40).optional(),
+  price: z.number().int().min(1).max(9999).optional(),
+  category: z.string().trim().min(1).max(20).optional(),
+  emoji: z.string().trim().min(1).max(8).optional(),
+  isAvailable: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
+
+router.use(requireAuth);
+
+router.get('/', async (req, res, next) => {
+  try {
+    const items = await MenuItem.find({ vendorId: req.vendorId }).sort({ sortOrder: 1, createdAt: 1 });
+    res.json({ items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/', validate({ body: createItemSchema }), async (req, res, next) => {
+  try {
+    let sortOrder = req.body.sortOrder;
+    if (sortOrder === undefined) {
+      const last = await MenuItem.findOne({ vendorId: req.vendorId }).sort({ sortOrder: -1 }).select('sortOrder');
+      sortOrder = last ? last.sortOrder + 1 : 1;
+    }
+
+    const item = await MenuItem.create({
+      vendorId: req.vendorId,
+      name: req.body.name,
+      price: req.body.price,
+      category: req.body.category,
+      emoji: req.body.emoji,
+      isAvailable: req.body.isAvailable,
+      sortOrder,
+    });
+
+    res.status(201).json({ item });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id', validate({ params: objectIdParam, body: updateItemSchema }), async (req, res, next) => {
+  try {
+    const item = await MenuItem.findOneAndUpdate(
+      { _id: req.params.id, vendorId: req.vendorId },
+      req.body,
+      { new: true }
+    );
+    if (!item) {
+      throw new AppError(404, 'NOT_FOUND', 'Menu item not found.');
+    }
+    res.json({ item });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/:id', validate({ params: objectIdParam }), async (req, res, next) => {
+  try {
+    const item = await MenuItem.findOneAndDelete({ _id: req.params.id, vendorId: req.vendorId });
+    if (!item) {
+      throw new AppError(404, 'NOT_FOUND', 'Menu item not found.');
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
