@@ -9,7 +9,7 @@ import { useAuthStore } from '../../store/authStore.js';
 import { useT } from '../../i18n/index.js';
 import { StatTile } from '../../components/StatTile.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import { PageLoader } from '../../components/ui/Spinner.jsx';
 
 function downloadCsvFile(filename, rows) {
   const csv = rows
@@ -187,14 +187,7 @@ export default function TodayStatsPage() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </div>
-          <Skeleton className="h-44 w-full" />
-        </div>
+        <PageLoader label="Loading analytics..." />
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

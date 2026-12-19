@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from './store/authStore.js';
-import { Skeleton } from './components/ui/Skeleton.jsx';
+import { PageLoader } from './components/ui/Spinner.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import MenuPage from './pages/customer/MenuPage.jsx';
 import TrackOrderPage from './pages/customer/TrackOrderPage.jsx';
@@ -37,9 +37,8 @@ export default function App() {
       <BrowserRouter>
         <Suspense
           fallback={
-            <div className="p-4 max-w-md mx-auto space-y-3">
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-32 w-full" />
+            <div className="min-h-dvh bg-background flex items-center justify-center">
+              <PageLoader label="Loading Nukkad..." />
             </div>
           }
         >

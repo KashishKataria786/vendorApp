@@ -9,7 +9,7 @@ import { useAuthStore } from '../../store/authStore.js';
 import { useT } from '../../i18n/index.js';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import { PageLoader } from '../../components/ui/Spinner.jsx';
 
 export default function HistoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -76,10 +76,7 @@ export default function HistoryPage() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-2.5">
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </div>
+        <PageLoader label="Loading order history..." />
       ) : orders.length === 0 ? (
         <div className="bg-surface border border-border rounded-card p-8 text-center text-sm text-text-secondary">
           {t('empty.history')}

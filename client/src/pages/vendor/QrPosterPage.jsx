@@ -6,6 +6,7 @@ import { useT } from '../../i18n/index.js';
 import { BRAND } from '../../config/brand.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { BrandMark } from '../../components/BrandMark.jsx';
+import { Spinner } from '../../components/ui/Spinner.jsx';
 
 export default function QrPosterPage() {
   const { token, vendor } = useAuthStore();
@@ -110,8 +111,9 @@ export default function QrPosterPage() {
                 className="w-64 h-64 print:w-[8.5cm] print:h-[8.5cm] object-contain"
               />
             ) : (
-              <div className="w-64 h-64 bg-surface-secondary flex items-center justify-center text-text-muted text-xs font-bold uppercase">
-                Loading QR...
+              <div className="w-64 h-64 bg-surface-secondary flex flex-col items-center justify-center gap-2.5 text-text-muted text-xs font-bold uppercase">
+                <Spinner size="lg" />
+                <span>Generating QR...</span>
               </div>
             )}
           </div>

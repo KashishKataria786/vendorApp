@@ -33,7 +33,7 @@ import { SoundPicker } from '../../components/SoundPicker.jsx';
 import { UpiAppLogo } from '../../components/UpiAppLogo.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Button } from '../../components/ui/Button.jsx';
-import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import { PageLoader } from '../../components/ui/Spinner.jsx';
 
 const STEPS = [
   { key: 'new', icon: Bell },
@@ -180,9 +180,8 @@ export default function TrackOrderPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-dvh bg-background p-4 max-w-4xl mx-auto space-y-4">
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-64 w-full" />
+      <div className="min-h-dvh bg-background flex items-center justify-center">
+        <PageLoader label="Loading order status..." />
       </div>
     );
   }

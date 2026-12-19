@@ -24,7 +24,7 @@ import {
 import { ShutterHeader } from '../../components/ShutterHeader.jsx';
 import { CustomerSidepanel } from '../../components/CustomerSidepanel.jsx';
 import { Chip } from '../../components/ui/Chip.jsx';
-import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import { PageLoader } from '../../components/ui/Spinner.jsx';
 import { Sheet } from '../../components/ui/Sheet.jsx';
 import { Stepper } from '../../components/ui/Stepper.jsx';
 import { Button } from '../../components/ui/Button.jsx';
@@ -307,7 +307,7 @@ export default function MenuPage() {
               </span>
             </div>
 
-            <Button type="submit" size="lg" fullWidth disabled={submitting || !vendor?.isOpen}>
+            <Button type="submit" size="lg" fullWidth loading={submitting} disabled={!vendor?.isOpen}>
               {submitting ? t('cart.placing') : `${t('cart.place')} • ${formatRupees(total)}`}
             </Button>
           </div>
@@ -318,17 +318,8 @@ export default function MenuPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-dvh bg-background">
-        <div className="h-16 bg-surface border-b border-border" />
-        <div className="max-w-content mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <Skeleton className="hidden lg:block lg:col-span-3 h-96" />
-          <div className="lg:col-span-6 space-y-3">
-            <Skeleton className="h-36 w-full" />
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-24 w-full" />
-          </div>
-          <Skeleton className="hidden lg:block lg:col-span-3 h-96" />
-        </div>
+      <div className="min-h-dvh bg-background flex items-center justify-center">
+        <PageLoader label="Loading menu..." />
       </div>
     );
   }

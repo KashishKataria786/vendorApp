@@ -21,7 +21,7 @@ import { SoundPicker } from '../../components/SoundPicker.jsx';
 import { StatTile } from '../../components/StatTile.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Sheet } from '../../components/ui/Sheet.jsx';
-import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import { PageLoader } from '../../components/ui/Spinner.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
@@ -346,11 +346,7 @@ export default function OrdersBoardPage() {
       )}
 
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Skeleton className="h-44 w-full" />
-          <Skeleton className="h-44 w-full" />
-          <Skeleton className="h-44 w-full" />
-        </div>
+        <PageLoader label="Loading live orders..." />
       ) : activeOrdersCount === 0 && grouped.finished.length === 0 ? (
         <EmptyState icon={ClipboardList} message={t('empty.orders')} />
       ) : (
@@ -473,7 +469,7 @@ export default function OrdersBoardPage() {
             variant="danger"
             fullWidth
             size="lg"
-            disabled={statusMutation.isPending}
+            loading={statusMutation.isPending}
             onClick={() =>
               cancelTarget &&
               statusMutation.mutate({ id: cancelTarget._id, status: 'cancelled' })

@@ -8,7 +8,7 @@ import { useT } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { Switch } from '../../components/ui/Switch.jsx';
 import { Sheet } from '../../components/ui/Sheet.jsx';
-import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import { PageLoader } from '../../components/ui/Spinner.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { ImageUploadField } from '../../components/ImageUploadField.jsx';
@@ -317,11 +317,7 @@ export default function MenuManagerPage() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-        </div>
+        <PageLoader label="Loading menu items..." />
       ) : items.length === 0 ? (
         <div className="space-y-4">
           <EmptyState
@@ -639,14 +635,14 @@ export default function MenuManagerPage() {
               <Button
                 variant="danger"
                 onClick={() => deleteMutation.mutate(form.id)}
-                disabled={deleteMutation.isPending}
+                loading={deleteMutation.isPending}
                 aria-label={t('menuMgr.delete')}
               >
-                <Trash2 className="w-4 h-4" />
+                {!deleteMutation.isPending && <Trash2 className="w-4 h-4" />}
               </Button>
             )}
-            <Button type="submit" fullWidth size="lg" disabled={saveMutation.isPending}>
-              {t('menuMgr.save')}
+            <Button type="submit" fullWidth size="lg" loading={saveMutation.isPending}>
+              {saveMutation.isPending ? 'Saving...' : t('menuMgr.save')}
             </Button>
           </div>
         </form>

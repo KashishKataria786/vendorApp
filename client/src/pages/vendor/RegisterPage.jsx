@@ -183,8 +183,8 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <Button type="submit" fullWidth size="lg" disabled={loading}>
-              {t('auth.registerBtn')}
+            <Button type="submit" fullWidth size="lg" loading={loading}>
+              {loading ? 'Creating stall...' : t('auth.registerBtn')}
             </Button>
           </form>
 

@@ -29,6 +29,7 @@ import { BrandMark } from '../components/BrandMark.jsx';
 import { LangToggle } from '../components/LangToggle.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
+import { Spinner } from '../components/ui/Spinner.jsx';
 
 const FOOD_CATEGORIES = [
   { id: 'ALL', label: 'All Stalls', emoji: '🍽️' },
@@ -401,10 +402,11 @@ export default function LandingPage() {
           </div>
 
           {stallsLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="h-72 bg-surface border border-border rounded-card animate-pulse" />
-              ))}
+            <div className="bg-surface border border-border rounded-card p-12 flex flex-col items-center justify-center gap-3">
+              <Spinner size="lg" />
+              <p className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                Loading stalls...
+              </p>
             </div>
           ) : filteredStalls.length === 0 ? (
             <div className="bg-surface border border-border rounded-card p-8 text-center space-y-3">

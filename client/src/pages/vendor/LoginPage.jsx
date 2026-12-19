@@ -126,8 +126,8 @@ export default function LoginPage() {
               />
             </div>
 
-            <Button type="submit" fullWidth size="lg" disabled={loading}>
-              {t('auth.loginBtn')}
+            <Button type="submit" fullWidth size="lg" loading={loading}>
+              {loading ? 'Signing in...' : t('auth.loginBtn')}
             </Button>
           </form>
 

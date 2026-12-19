@@ -573,7 +573,7 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
           <Button type="button" variant="secondary" onClick={handleClose}>
             {t('vendor.cancel')}
           </Button>
-          <Button type="submit" disabled={mutation.isPending}>
+          <Button type="submit" loading={mutation.isPending}>
             {mutation.isPending ? 'Saving...' : t('settings.save')}
           </Button>
         </div>
