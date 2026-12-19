@@ -8,6 +8,7 @@ import { createVendorSocket } from '../../lib/socket.js';
 import { playOrderChime, unlockAudio } from '../../lib/sound.js';
 import { acquireWakeLock, releaseWakeLock } from '../../lib/wakeLock.js';
 import { useAuthStore } from '../../store/authStore.js';
+import { usePrefsStore } from '../../store/prefsStore.js';
 import { BRAND } from '../../config/brand.js';
 import { useT } from '../../i18n/index.js';
 import { OrderCard } from '../../components/OrderCard.jsx';
@@ -25,7 +26,8 @@ export default function OrdersBoardPage() {
   const queryClient = useQueryClient();
 
   const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const soundEnabled = usePrefsStore((s) => s.vendorSoundEnabled);
+  const setSoundEnabled = usePrefsStore((s) => s.setVendorSoundEnabled);
   const [connected, setConnected] = useState(false);
   const [activeTab, setActiveTab] = useState('new');
   const [ringingIds, setRingingIds] = useState(() => new Set());
@@ -36,8 +38,26 @@ export default function OrdersBoardPage() {
 
   const chimeTimerRef = useRef(null);
   const chimeCapRef = useRef(null);
-  const mutedRef = useRef(muted);
-  mutedRef.current = muted;
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+
+  // Always keep sound ON by default and auto-unlock on first user gesture
+  useEffect(() => {
+    let active = true;
+    const tryUnlock = async () => {
+      if (!soundEnabledRef.current) return;
+      const ok = await unlockAudio();
+      if (active && ok) setAudioUnlocked(true);
+    };
+    tryUnlock();
+    window.addEventListener('pointerdown', tryUnlock, { passive: true });
+    window.addEventListener('keydown', tryUnlock, { passive: true });
+    return () => {
+      active = false;
+      window.removeEventListener('pointerdown', tryUnlock);
+      window.removeEventListener('keydown', tryUnlock);
+    };
+  }, []);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['vendor-orders-today'],
@@ -82,12 +102,12 @@ export default function OrdersBoardPage() {
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
       navigator.vibrate([200, 100, 200]);
     }
-    if (!mutedRef.current) {
+    if (soundEnabledRef.current) {
       playOrderChime();
     }
     if (!chimeTimerRef.current) {
       chimeTimerRef.current = setInterval(() => {
-        if (!mutedRef.current) playOrderChime();
+        if (soundEnabledRef.current) playOrderChime();
       }, 4000);
       chimeCapRef.current = setTimeout(stopRinging, 120000);
     }
@@ -200,10 +220,10 @@ export default function OrdersBoardPage() {
   });
 
   async function handleEnableSound() {
+    setSoundEnabled(true);
     const ok = await unlockAudio();
     if (ok) {
       setAudioUnlocked(true);
-      setMuted(false);
       playOrderChime();
     }
   }
@@ -261,13 +281,17 @@ export default function OrdersBoardPage() {
 
         <button
           type="button"
-          onClick={() => {
-            if (!audioUnlocked) handleEnableSound();
-            else setMuted((m) => !m);
+          onClick={async () => {
+            if (soundEnabled) {
+              setSoundEnabled(false);
+              stopRinging();
+            } else {
+              await handleEnableSound();
+            }
           }}
           className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-md bg-surface-secondary border border-border hover:border-border-strong text-xs font-bold uppercase tracking-wider text-text-primary cursor-pointer"
         >
-          {muted || !audioUnlocked ? (
+          {!soundEnabled ? (
             <>
               <BellOff className="w-3.5 h-3.5 text-text-muted" />
               <span>{t('vendor.soundOff')}</span>
@@ -289,7 +313,7 @@ export default function OrdersBoardPage() {
         <StatTile label={t('stats.revenue')} value={formatRupees(todayRevenue)} />
       </div>
 
-      {!audioUnlocked && (
+      {soundEnabled && !audioUnlocked && (
         <button
           type="button"
           onClick={handleEnableSound}

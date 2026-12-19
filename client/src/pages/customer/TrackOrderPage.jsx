@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   Bell,
+  BellOff,
   Check,
   CheckCircle2,
   Flame,
@@ -16,12 +17,15 @@ import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { applyCustomTheme } from '../../lib/themes.js';
 import { createPublicSocket } from '../../lib/socket.js';
-import { buildUpiLink } from '../../lib/upi.js';
+import { playReadyChime, unlockAudio } from '../../lib/sound.js';
+import { buildUpiAppLink, buildUpiLink, UPI_APPS } from '../../lib/upi.js';
 import { loadRecentOrders } from '../../store/cartStore.js';
+import { usePrefsStore } from '../../store/prefsStore.js';
 import { useT } from '../../i18n/index.js';
 import { TokenTicket } from '../../components/TokenTicket.jsx';
 import { ShutterHeader } from '../../components/ShutterHeader.jsx';
 import { CustomerSidepanel } from '../../components/CustomerSidepanel.jsx';
+import { UpiAppLogo } from '../../components/UpiAppLogo.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
@@ -41,7 +45,37 @@ export default function TrackOrderPage() {
   const queryClient = useQueryClient();
   const [connected, setConnected] = useState(false);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
-  const vibratedRef = useRef(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const soundEnabled = usePrefsStore((s) => s.customerSoundEnabled);
+  const setSoundEnabled = usePrefsStore((s) => s.setCustomerSoundEnabled);
+  const notifiedReadyRef = useRef(false);
+  const pendingReadySoundRef = useRef(false);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+
+  // Always allow sound ON by default; auto-unlock on first user gesture
+  useEffect(() => {
+    let active = true;
+    const tryUnlock = async () => {
+      if (!soundEnabledRef.current) return;
+      const ok = await unlockAudio();
+      if (active && ok) {
+        setAudioUnlocked(true);
+        if (pendingReadySoundRef.current) {
+          pendingReadySoundRef.current = false;
+          playReadyChime();
+        }
+      }
+    };
+    tryUnlock();
+    window.addEventListener('pointerdown', tryUnlock, { passive: true });
+    window.addEventListener('keydown', tryUnlock, { passive: true });
+    return () => {
+      active = false;
+      window.removeEventListener('pointerdown', tryUnlock);
+      window.removeEventListener('keydown', tryUnlock);
+    };
+  }, []);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['public-order', publicId],
@@ -93,10 +127,16 @@ export default function TrackOrderPage() {
   }, [publicId, queryClient, refetch]);
 
   useEffect(() => {
-    if (order?.status === 'ready' && !vibratedRef.current) {
-      vibratedRef.current = true;
+    if (order?.status === 'ready' && !notifiedReadyRef.current) {
+      notifiedReadyRef.current = true;
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate(200);
+        navigator.vibrate([200, 100, 200]);
+      }
+      if (soundEnabledRef.current) {
+        const played = playReadyChime();
+        if (!played) {
+          pendingReadySoundRef.current = true;
+        }
       }
     }
   }, [order?.status]);
@@ -154,16 +194,48 @@ export default function TrackOrderPage() {
         logoUrl={order.logoUrl}
         onOpenNav={() => setMobilePanelOpen(true)}
         rightSlot={
-          <span
-            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-pill border text-[11px] font-bold uppercase tracking-wider ${
-              connected
-                ? 'bg-success-soft text-success border-success/40'
-                : 'bg-warning-soft text-warning border-warning/40'
-            }`}
-          >
-            <Radio className="w-3 h-3" aria-hidden="true" />
-            <span>{connected ? t('order.live') : t('order.reconnecting')}</span>
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                if (soundEnabled) {
+                  setSoundEnabled(false);
+                  pendingReadySoundRef.current = false;
+                } else {
+                  setSoundEnabled(true);
+                  const ok = await unlockAudio();
+                  if (ok) {
+                    setAudioUnlocked(true);
+                    playReadyChime();
+                  }
+                }
+              }}
+              aria-label={soundEnabled ? 'Turn off ready alert sound' : 'Turn on ready alert sound'}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-pill border border-border bg-surface-secondary text-[11px] font-bold text-text-primary cursor-pointer"
+            >
+              {soundEnabled ? (
+                <>
+                  <Bell className="w-3.5 h-3.5 text-success" aria-hidden="true" />
+                  <span className="hidden sm:inline">Sound ON</span>
+                </>
+              ) : (
+                <>
+                  <BellOff className="w-3.5 h-3.5 text-text-muted" aria-hidden="true" />
+                  <span className="hidden sm:inline">Muted</span>
+                </>
+              )}
+            </button>
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-pill border text-[11px] font-bold uppercase tracking-wider ${
+                connected
+                  ? 'bg-success-soft text-success border-success/40'
+                  : 'bg-warning-soft text-warning border-warning/40'
+              }`}
+            >
+              <Radio className="w-3 h-3" aria-hidden="true" />
+              <span>{connected ? t('order.live') : t('order.reconnecting')}</span>
+            </span>
+          </div>
         }
       />
 
@@ -288,21 +360,66 @@ export default function TrackOrderPage() {
                 </section>
 
                 {showUpiBtn && (
-                  <div className="bg-surface border border-border-strong rounded-card p-4 space-y-2.5 text-center">
+                  <div className="bg-surface border border-border rounded-card shadow-card p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                        {t('pay.upi')}
+                      </span>
+                      <span className="text-sm font-extrabold tabular-nums text-text-primary">
+                        {formatRupees(order.total)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {UPI_APPS.map((app) => (
+                        <a
+                          key={app.id}
+                          href={buildUpiAppLink(app, {
+                            upiId: order.upiId,
+                            stallName: order.stallName,
+                            amount: order.total,
+                            tokenNumber: order.tokenNumber,
+                          })}
+                          className="min-h-[50px] px-3 rounded-md border border-border bg-background hover:border-brand/60 hover:bg-surface-secondary flex items-center justify-center gap-2.5 text-xs font-bold text-text-primary transition-colors"
+                        >
+                          <UpiAppLogo appId={app.id} className="w-7 h-7 shrink-0" />
+                          <span>{app.name}</span>
+                        </a>
+                      ))}
+                    </div>
+
                     <a
                       href={buildUpiLink({
                         upiId: order.upiId,
                         stallName: order.stallName,
-                        total: order.total,
+                        amount: order.total,
                         tokenNumber: order.tokenNumber,
                       })}
-                      className="w-full min-h-[48px] px-4 rounded-md border border-transparent bg-brand text-text-on-brand font-bold text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-95"
+                      className="w-full min-h-[48px] px-4 rounded-md border border-transparent bg-brand text-text-on-brand font-bold text-sm inline-flex items-center justify-center gap-2 hover:opacity-95"
                     >
                       <Smartphone className="w-4 h-4" aria-hidden="true" />
                       <span>{t('pay.upiBtn', { amount: order.total })}</span>
                     </a>
-                    <p className="text-xs font-medium text-text-secondary">{t('pay.upiNote')}</p>
+                    <p className="text-xs font-medium text-text-secondary text-center">
+                      {t('pay.upiNote')}
+                    </p>
                   </div>
+                )}
+                {order.status === 'ready' && soundEnabled && !audioUnlocked && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await unlockAudio();
+                      if (ok) {
+                        setAudioUnlocked(true);
+                        playReadyChime();
+                      }
+                    }}
+                    className="w-full min-h-[44px] px-4 rounded-md bg-success-soft text-success border border-success/40 font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Bell className="w-4 h-4" />
+                    <span>Tap to play ready chime</span>
+                  </button>
                 )}
               </div>
             </div>
