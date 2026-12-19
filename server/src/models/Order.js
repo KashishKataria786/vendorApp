@@ -4,6 +4,7 @@ const orderItemSchema = new mongoose.Schema(
   {
     menuItemId: { type: mongoose.Schema.Types.ObjectId, ref: 'MenuItem', required: true },
     name: { type: String, required: true },
+    variantLabel: { type: String, default: '' },
     price: { type: Number, required: true },
     qty: { type: Number, required: true, min: 1, max: 20 },
     emoji: { type: String, default: '🍽️' },

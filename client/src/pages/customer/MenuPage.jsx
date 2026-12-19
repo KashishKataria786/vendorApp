@@ -17,6 +17,7 @@ import { useT } from '../../i18n/index.js';
 import {
   loadRecentOrder,
   loadRecentOrders,
+  makeCartLineId,
   saveRecentOrder,
   useCartStore,
 } from '../../store/cartStore.js';
@@ -106,7 +107,10 @@ export default function MenuPage() {
   }, [menuItems, selectedCat]);
 
   const qtyMap = useMemo(
-    () => new Map(cartItems.map((c) => [c.menuItemId, c.qty])),
+    () =>
+      new Map(
+        cartItems.map((c) => [c.lineId || makeCartLineId(c.menuItemId, c.variantLabel), c.qty])
+      ),
     [cartItems]
   );
 
@@ -153,7 +157,11 @@ export default function MenuPage() {
       const res = await apiFetch(`/api/public/vendors/${slug}/orders`, {
         method: 'POST',
         body: {
-          items: cartItems.map((i) => ({ menuItemId: i.menuItemId, qty: i.qty })),
+          items: cartItems.map((i) => ({
+            menuItemId: i.menuItemId,
+            variantLabel: i.variantLabel || '',
+            qty: i.qty,
+          })),
           customerName: customerName.trim() || undefined,
           note: note.trim() || undefined,
           paymentMethod,
@@ -197,24 +205,32 @@ export default function MenuPage() {
       ) : (
         <>
           <ul className="divide-y divide-divider border border-border rounded-card bg-background">
-            {cartItems.map((line) => (
-              <li key={line.menuItemId} className="p-3 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-sm text-text-primary truncate">
-                    {line.emoji} {line.name}
-                  </p>
-                  <p className="text-xs text-text-secondary tabular-nums mt-0.5">
-                    {formatRupees(line.price * line.qty)}
-                  </p>
-                </div>
-                <Stepper
-                  value={line.qty}
-                  onDecrement={() => setQty(slug, line.menuItemId, line.qty - 1)}
-                  onIncrement={() => setQty(slug, line.menuItemId, line.qty + 1)}
-                  label={line.name}
-                />
-              </li>
-            ))}
+            {cartItems.map((line) => {
+              const lineId = line.lineId || makeCartLineId(line.menuItemId, line.variantLabel);
+              return (
+                <li key={lineId} className="p-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-text-primary truncate">
+                      {line.emoji} {line.name}
+                    </p>
+                    {line.variantLabel && (
+                      <p className="text-[11px] font-bold text-brand-strong">
+                        {line.variantLabel}
+                      </p>
+                    )}
+                    <p className="text-xs text-text-secondary tabular-nums mt-0.5">
+                      {formatRupees(line.price * line.qty)}
+                    </p>
+                  </div>
+                  <Stepper
+                    value={line.qty}
+                    onDecrement={() => setQty(slug, lineId, line.qty - 1)}
+                    onIncrement={() => setQty(slug, lineId, line.qty + 1)}
+                    label={line.variantLabel ? `${line.name} (${line.variantLabel})` : line.name}
+                  />
+                </li>
+              );
+            })}
           </ul>
 
           <div className="space-y-2.5">
@@ -472,17 +488,13 @@ export default function MenuPage() {
                     <MenuItemRow
                       key={item._id}
                       item={item}
-                      qty={qtyMap.get(item._id) || 0}
+                      qtyMap={qtyMap}
                       disabled={!vendor.isOpen}
                       vendorLang={vendor.language}
                       layout={layoutMode}
-                      onAdd={() => addItem(slug, item)}
-                      onDecrement={() =>
-                        setQty(slug, item._id, (qtyMap.get(item._id) || 1) - 1)
-                      }
-                      onIncrement={() =>
-                        setQty(slug, item._id, (qtyMap.get(item._id) || 0) + 1)
-                      }
+                      onAdd={(variant) => addItem(slug, item, variant)}
+                      onDecrement={(lineId, curQty) => setQty(slug, lineId, curQty - 1)}
+                      onIncrement={(lineId, curQty) => setQty(slug, lineId, curQty + 1)}
                     />
                   ))}
                 </div>

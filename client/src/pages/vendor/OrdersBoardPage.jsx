@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, ChevronDown, ChevronUp, ClipboardList, Radio } from 'lucide-react';
+import { Bell, ChevronDown, ChevronUp, ClipboardList, Radio, VolumeX } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { formatClockTime } from '../../lib/time.js';
 import { createVendorSocket } from '../../lib/socket.js';
-import { playOrderChime, unlockAudio } from '../../lib/sound.js';
+import {
+  playOrderChime,
+  startLoopingAlert,
+  stopLoopingAlert,
+  unlockAudio,
+} from '../../lib/sound.js';
 import { acquireWakeLock, releaseWakeLock } from '../../lib/wakeLock.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { usePrefsStore } from '../../store/prefsStore.js';
 import { BRAND } from '../../config/brand.js';
 import { useT } from '../../i18n/index.js';
 import { OrderCard } from '../../components/OrderCard.jsx';
+import { SoundPicker } from '../../components/SoundPicker.jsx';
 import { StatTile } from '../../components/StatTile.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Sheet } from '../../components/ui/Sheet.jsx';
@@ -28,6 +34,8 @@ export default function OrdersBoardPage() {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const soundEnabled = usePrefsStore((s) => s.vendorSoundEnabled);
   const setSoundEnabled = usePrefsStore((s) => s.setVendorSoundEnabled);
+  const soundEffect = usePrefsStore((s) => s.vendorSoundEffect);
+  const setSoundEffect = usePrefsStore((s) => s.setVendorSoundEffect);
   const [connected, setConnected] = useState(false);
   const [activeTab, setActiveTab] = useState('new');
   const [ringingIds, setRingingIds] = useState(() => new Set());
@@ -36,10 +44,11 @@ export default function OrdersBoardPage() {
   const [toast, setToast] = useState('');
   const [, setTick] = useState(0);
 
-  const chimeTimerRef = useRef(null);
-  const chimeCapRef = useRef(null);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+  const soundEffectRef = useRef(soundEffect);
+  soundEffectRef.current = soundEffect;
+  const pendingRingRef = useRef(false);
 
   // Always keep sound ON by default and auto-unlock on first user gesture
   useEffect(() => {
@@ -48,6 +57,14 @@ export default function OrdersBoardPage() {
       if (!soundEnabledRef.current) return;
       const ok = await unlockAudio();
       if (active && ok) setAudioUnlocked(true);
+      if (active && pendingRingRef.current && soundEnabledRef.current) {
+        const played = await startLoopingAlert(soundEffectRef.current, {
+          title: 'New Order Received',
+          artist: vendor?.stallName || BRAND.name,
+          onStop: () => setRingingIds(new Set()),
+        });
+        if (played) pendingRingRef.current = false;
+      }
     };
     tryUnlock();
     window.addEventListener('pointerdown', tryUnlock, { passive: true });
@@ -57,7 +74,7 @@ export default function OrdersBoardPage() {
       window.removeEventListener('pointerdown', tryUnlock);
       window.removeEventListener('keydown', tryUnlock);
     };
-  }, []);
+  }, [vendor?.stallName]);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['vendor-orders-today'],
@@ -86,39 +103,24 @@ export default function OrdersBoardPage() {
   }, []);
 
   function stopRinging() {
-    if (chimeTimerRef.current) {
-      clearInterval(chimeTimerRef.current);
-      chimeTimerRef.current = null;
-    }
-    if (chimeCapRef.current) {
-      clearTimeout(chimeCapRef.current);
-      chimeCapRef.current = null;
-    }
+    pendingRingRef.current = false;
+    stopLoopingAlert();
     setRingingIds(new Set());
   }
 
-  function startRinging(orderId) {
+  async function startRinging(orderId) {
     setRingingIds((prev) => new Set([...prev, orderId]));
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      navigator.vibrate([200, 100, 200]);
-    }
-    if (soundEnabledRef.current) {
-      playOrderChime();
-    }
-    if (!chimeTimerRef.current) {
-      chimeTimerRef.current = setInterval(() => {
-        if (soundEnabledRef.current) playOrderChime();
-      }, 4000);
-      chimeCapRef.current = setTimeout(stopRinging, 120000);
+    if (!soundEnabledRef.current) return;
+
+    const played = await startLoopingAlert(soundEffectRef.current, {
+      title: 'New Order Received',
+      artist: vendor?.stallName || BRAND.name,
+      onStop: () => setRingingIds(new Set()),
+    });
+    if (!played) {
+      pendingRingRef.current = true;
     }
   }
-
-  useEffect(() => {
-    if (ringingIds.size === 0) return;
-    const onTouch = () => stopRinging();
-    window.addEventListener('pointerdown', onTouch, { once: true });
-    return () => window.removeEventListener('pointerdown', onTouch);
-  }, [ringingIds.size]);
 
   useEffect(() => () => stopRinging(), []);
 
@@ -224,7 +226,16 @@ export default function OrdersBoardPage() {
     const ok = await unlockAudio();
     if (ok) {
       setAudioUnlocked(true);
-      playOrderChime();
+      if (ringingIds.size > 0 || pendingRingRef.current) {
+        pendingRingRef.current = false;
+        await startLoopingAlert(soundEffectRef.current, {
+          title: 'New Order Received',
+          artist: vendor?.stallName || BRAND.name,
+          onStop: () => setRingingIds(new Set()),
+        });
+      } else {
+        playOrderChime(soundEffectRef.current);
+      }
     }
   }
 
@@ -279,31 +290,41 @@ export default function OrdersBoardPage() {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={async () => {
-            if (soundEnabled) {
+        <SoundPicker
+          enabled={soundEnabled}
+          onToggleEnabled={async (next) => {
+            if (!next) {
               setSoundEnabled(false);
               stopRinging();
             } else {
               await handleEnableSound();
             }
           }}
-          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-md bg-surface-secondary border border-border hover:border-border-strong text-xs font-bold uppercase tracking-wider text-text-primary cursor-pointer"
-        >
-          {!soundEnabled ? (
-            <>
-              <BellOff className="w-3.5 h-3.5 text-text-muted" />
-              <span>{t('vendor.soundOff')}</span>
-            </>
-          ) : (
-            <>
-              <Bell className="w-3.5 h-3.5 text-success" />
-              <span>{t('vendor.soundOn')}</span>
-            </>
-          )}
-        </button>
+          soundEffect={soundEffect}
+          onSelectSound={(nextId) => {
+            setSoundEffect(nextId);
+            if (ringingIds.size > 0 && soundEnabledRef.current) {
+              startLoopingAlert(nextId, {
+                title: 'New Order Received',
+                artist: vendor?.stallName || BRAND.name,
+                onStop: () => setRingingIds(new Set()),
+              });
+            }
+          }}
+          label="Order Alert Sound"
+        />
       </div>
+
+      {ringingIds.size > 0 && (
+        <button
+          type="button"
+          onClick={stopRinging}
+          className="w-full min-h-[52px] px-4 py-3 rounded-md bg-brand text-text-on-brand border border-brand-strong shadow-elevated font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer new-order-pulse"
+        >
+          <VolumeX className="w-5 h-5" />
+          <span>Stop Order Alert ({ringingIds.size})</span>
+        </button>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

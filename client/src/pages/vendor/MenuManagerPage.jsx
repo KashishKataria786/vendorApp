@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, UtensilsCrossed } from 'lucide-react';
+import { Plus, Trash2, Users, UtensilsCrossed, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { useAuthStore } from '../../store/authStore.js';
@@ -12,15 +12,45 @@ import { Skeleton } from '../../components/ui/Skeleton.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { ImageUploadField } from '../../components/ImageUploadField.jsx';
+import { DietMark } from '../../components/DietMark.jsx';
 
 const QUICK_ITEMS = [
-  { name: 'Masala chai', price: 15, category: 'Chai', emoji: '☕' },
-  { name: 'Samosa (2 pc)', price: 30, category: 'Snacks', emoji: '🥟' },
-  { name: 'Maggi', price: 40, category: 'Snacks', emoji: '🍜' },
-  { name: 'Nimbu soda', price: 25, category: 'Cold drinks', emoji: '🍋' },
+  { name: 'Masala chai', price: 15, category: 'Chai', emoji: '☕', dietType: 'veg', serves: '1' },
+  {
+    name: 'Samosa (2 pc)',
+    price: 30,
+    category: 'Snacks',
+    emoji: '🥟',
+    dietType: 'veg',
+    serves: '1-2',
+    variants: [
+      { label: 'Half Plate (1 pc)', price: 15 },
+      { label: 'Full Plate (2 pc)', price: 30 },
+    ],
+  },
+  {
+    name: 'Maggi',
+    price: 40,
+    category: 'Snacks',
+    emoji: '🍜',
+    dietType: 'veg',
+    serves: '1-2',
+    variants: [
+      { label: 'Half Plate', price: 40 },
+      { label: 'Full Plate', price: 70 },
+    ],
+  },
+  { name: 'Nimbu soda', price: 25, category: 'Cold drinks', emoji: '🍋', dietType: 'veg', serves: '1' },
 ];
 
-const EMOJI_CHOICES = ['☕', '🥟', '🍜', '🍞', '🍋', '🧋', '🍛', '🥤', '🍪', '🍽️'];
+const EMOJI_CHOICES = ['☕', '🥟', '🍜', '🍞', '🍋', '🧋', '🍛', '🥤', '🍪', '🥚', '🍗', '🍽️'];
+
+const DIET_OPTIONS = [
+  { id: 'veg', label: 'Veg' },
+  { id: 'egg', label: 'Egg' },
+  { id: 'non-veg', label: 'Non-Veg' },
+  { id: 'none', label: 'None' },
+];
 
 const EMPTY_FORM = {
   id: null,
@@ -29,8 +59,21 @@ const EMPTY_FORM = {
   category: 'Menu',
   emoji: '☕',
   imageUrl: '',
+  dietType: 'veg',
+  serves: '',
+  variants: [],
   isAvailable: true,
 };
+
+function formatItemPriceDisplay(item) {
+  if (Array.isArray(item.variants) && item.variants.length > 0) {
+    const prices = item.variants.map((v) => v.price);
+    const min = Math.min(...prices);
+    const max = Math.max(...prices);
+    return min === max ? formatRupees(min) : `${formatRupees(min)} – ${formatRupees(max)}`;
+  }
+  return formatRupees(item.price);
+}
 
 export default function MenuManagerPage() {
   const vendor = useAuthStore((s) => s.vendor);
@@ -92,6 +135,9 @@ export default function MenuManagerPage() {
         category: payload.category,
         emoji: payload.emoji,
         imageUrl: payload.imageUrl || '',
+        dietType: payload.dietType,
+        serves: payload.serves,
+        variants: payload.variants,
         isAvailable: payload.isAvailable,
       };
       if (payload.id) {
@@ -144,6 +190,12 @@ export default function MenuManagerPage() {
             category: prefill.category,
             emoji: prefill.emoji,
             imageUrl: prefill.imageUrl || '',
+            dietType: prefill.dietType || 'veg',
+            serves: prefill.serves || '',
+            variants: (prefill.variants || []).map((v) => ({
+              label: v.label,
+              price: String(v.price),
+            })),
             isAvailable: true,
           }
         : EMPTY_FORM
@@ -160,19 +212,79 @@ export default function MenuManagerPage() {
       category: item.category || 'Menu',
       emoji: item.emoji || '🍽️',
       imageUrl: item.imageUrl || '',
+      dietType: item.dietType || 'veg',
+      serves: item.serves || '',
+      variants: (item.variants || []).map((v) => ({
+        label: v.label,
+        price: String(v.price),
+      })),
       isAvailable: item.isAvailable,
     });
     setSheetOpen(true);
   }
 
+  function addHalfFullPreset() {
+    const base = Number.parseInt(form.price, 10) || 40;
+    setForm((f) => ({
+      ...f,
+      variants: [
+        { label: 'Half Plate', price: String(base) },
+        { label: 'Full Plate', price: String(Math.round(base * 1.75)) },
+      ],
+    }));
+  }
+
+  function addBlankVariant() {
+    setForm((f) => {
+      if (f.variants.length >= 6) return f;
+      return {
+        ...f,
+        variants: [...f.variants, { label: '', price: '' }],
+      };
+    });
+  }
+
+  function updateVariant(idx, field, value) {
+    setForm((f) => ({
+      ...f,
+      variants: f.variants.map((v, i) => (i === idx ? { ...v, [field]: value } : v)),
+    }));
+  }
+
+  function removeVariant(idx) {
+    setForm((f) => ({
+      ...f,
+      variants: f.variants.filter((_, i) => i !== idx),
+    }));
+  }
+
   function handleSubmit(e) {
     e.preventDefault();
     setFormError('');
-    const priceNum = Number.parseInt(form.price, 10);
-    if (!Number.isInteger(priceNum) || priceNum < 1 || priceNum > 9999) {
+
+    const cleanedVariants = [];
+    for (const v of form.variants) {
+      const label = v.label.trim();
+      const vPrice = Number.parseInt(v.price, 10);
+      if (!label) {
+        setFormError('Each portion/variant needs a name (e.g. Half Plate, Full Plate).');
+        return;
+      }
+      if (!Number.isInteger(vPrice) || vPrice < 1 || vPrice > 9999) {
+        setFormError(`Price for "${label}" must be between ₹1 and ₹9999.`);
+        return;
+      }
+      cleanedVariants.push({ label, price: vPrice });
+    }
+
+    let priceNum = Number.parseInt(form.price, 10);
+    if (cleanedVariants.length > 0) {
+      priceNum = Math.min(...cleanedVariants.map((v) => v.price));
+    } else if (!Number.isInteger(priceNum) || priceNum < 1 || priceNum > 9999) {
       setFormError('Price must be between ₹1 and ₹9999.');
       return;
     }
+
     saveMutation.mutate({
       id: form.id,
       name: form.name.trim(),
@@ -180,6 +292,9 @@ export default function MenuManagerPage() {
       category: form.category.trim() || 'Menu',
       emoji: form.emoji.trim() || '🍽️',
       imageUrl: form.imageUrl.trim(),
+      dietType: form.dietType,
+      serves: form.serves.trim(),
+      variants: cleanedVariants,
       isAvailable: form.isAvailable,
     });
   }
@@ -192,7 +307,7 @@ export default function MenuManagerPage() {
             {t('menuMgr.title')}
           </h1>
           <p className="text-xs font-medium text-text-secondary">
-            {items.length} items across {grouped.length} categories • Tap any item to add a photo
+            {items.length} items across {grouped.length} categories • Tap any item to edit photos, portions, veg/non-veg & serves
           </p>
         </div>
         <Button onClick={() => openNew()}>
@@ -272,17 +387,33 @@ export default function MenuManagerPage() {
                           item.emoji
                         )}
                       </span>
-                      <div className="min-w-0">
-                        <p
-                          className={`font-semibold text-sm text-text-primary truncate ${
-                            !item.isAvailable ? 'line-through text-text-muted' : ''
-                          }`}
-                        >
-                          {item.name}
-                        </p>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <DietMark dietType={item.dietType} />
+                          <p
+                            className={`font-semibold text-sm text-text-primary truncate ${
+                              !item.isAvailable ? 'line-through text-text-muted' : ''
+                            }`}
+                          >
+                            {item.name}
+                          </p>
+                        </div>
                         <p className="text-sm font-bold text-text-secondary tabular-nums">
-                          {formatRupees(item.price)}
+                          {formatItemPriceDisplay(item)}
                         </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-text-muted">
+                          {item.serves && (
+                            <span className="inline-flex items-center gap-1">
+                              <Users className="w-3 h-3" />
+                              Serves {item.serves}
+                            </span>
+                          )}
+                          {Array.isArray(item.variants) && item.variants.length > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-sm bg-brand-soft text-brand-strong font-bold">
+                              {item.variants.length} options
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
 
@@ -305,6 +436,7 @@ export default function MenuManagerPage() {
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={form.id ? t('menuMgr.editItem') : t('menuMgr.addItem')}
+        maxWidth="sm:max-w-xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
@@ -336,21 +468,22 @@ export default function MenuManagerPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="item-price" className="block text-xs font-bold text-text-secondary mb-1.5">
-                {t('menuMgr.price')}
+                {form.variants.length > 0 ? 'Base Price (auto)' : t('menuMgr.price')}
               </label>
               <input
                 id="item-price"
                 type="number"
                 inputMode="numeric"
-                required
+                required={form.variants.length === 0}
+                disabled={form.variants.length > 0}
                 min={1}
                 max={9999}
                 value={form.price}
                 onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
+                className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none disabled:opacity-60"
               />
             </div>
 
@@ -367,6 +500,116 @@ export default function MenuManagerPage() {
                 className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
               />
             </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <label htmlFor="item-serves" className="block text-xs font-bold text-text-secondary mb-1.5">
+                Sufficient for (people)
+              </label>
+              <input
+                id="item-serves"
+                type="text"
+                maxLength={24}
+                placeholder="e.g. 1 or 2-3"
+                value={form.serves}
+                onChange={(e) => setForm((f) => ({ ...f, serves: e.target.value }))}
+                className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Diet Type: Veg / Egg / Non-Veg / None */}
+          <div>
+            <span className="block text-xs font-bold text-text-secondary mb-1.5">
+              Diet type
+            </span>
+            <div className="grid grid-cols-4 gap-2">
+              {DIET_OPTIONS.map((opt) => {
+                const active = form.dietType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, dietType: opt.id }))}
+                    className={`min-h-[40px] px-2.5 rounded-md border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-brand-soft border-brand text-brand-strong'
+                        : 'bg-surface border-border text-text-secondary hover:border-brand/40'
+                    }`}
+                  >
+                    {opt.id !== 'none' && <DietMark dietType={opt.id} />}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Portions / Variants (Half Plate, Full Plate, etc.) */}
+          <div className="p-3.5 rounded-card border border-border bg-background space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-text-primary">
+                  Portions / Plate Sizes (Optional)
+                </p>
+                <p className="text-[11px] text-text-muted">
+                  Set separate prices for Half Plate, Full Plate, Regular, Large, etc.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {form.variants.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={addHalfFullPreset}
+                    className="px-2.5 py-1.5 rounded-md border border-brand/40 bg-brand-soft text-brand-strong text-[11px] font-bold cursor-pointer"
+                  >
+                    + Half / Full Plate
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={addBlankVariant}
+                  disabled={form.variants.length >= 6}
+                  className="px-2.5 py-1.5 rounded-md border border-border bg-surface text-text-primary text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                >
+                  + Add option
+                </button>
+              </div>
+            </div>
+
+            {form.variants.length > 0 && (
+              <div className="space-y-2">
+                {form.variants.map((v, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={24}
+                      placeholder="Half Plate"
+                      value={v.label}
+                      onChange={(e) => updateVariant(idx, 'label', e.target.value)}
+                      className="flex-1 min-h-[40px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
+                    />
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={9999}
+                      placeholder="₹"
+                      value={v.price}
+                      onChange={(e) => updateVariant(idx, 'price', e.target.value)}
+                      className="w-24 min-h-[40px] px-3 rounded-md border border-border bg-surface text-sm font-bold tabular-nums text-text-primary focus:border-brand outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeVariant(idx)}
+                      aria-label="Remove option"
+                      className="w-10 h-10 rounded-md border border-border bg-surface text-danger hover:bg-danger-soft inline-flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>

@@ -26,6 +26,7 @@ const createOrderSchema = z.object({
     .array(
       z.object({
         menuItemId: z.string().refine((v) => mongoose.Types.ObjectId.isValid(v), 'Invalid item id'),
+        variantLabel: z.string().trim().max(24).optional().default(''),
         qty: z.number().int().min(1).max(20),
       })
     )
@@ -116,7 +117,7 @@ router.get('/vendors/:slug', validate({ params: slugParam }), async (req, res, n
 
     const items = await MenuItem.find({ vendorId: vendor._id })
       .sort({ sortOrder: 1, createdAt: 1 })
-      .select('name price category emoji imageUrl isAvailable sortOrder');
+      .select('name price category emoji imageUrl dietType serves variants isAvailable sortOrder');
 
     res.json({
       vendor: pickPublicVendor(vendor),

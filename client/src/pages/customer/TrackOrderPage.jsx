@@ -5,19 +5,23 @@ import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   Bell,
-  BellOff,
   Check,
   CheckCircle2,
   Flame,
   Radio,
   Smartphone,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { applyCustomTheme } from '../../lib/themes.js';
 import { createPublicSocket } from '../../lib/socket.js';
-import { playReadyChime, unlockAudio } from '../../lib/sound.js';
+import {
+  startLoopingAlert,
+  stopLoopingAlert,
+  unlockAudio,
+} from '../../lib/sound.js';
 import { buildUpiAppLink, buildUpiLink, UPI_APPS } from '../../lib/upi.js';
 import { loadRecentOrders } from '../../store/cartStore.js';
 import { usePrefsStore } from '../../store/prefsStore.js';
@@ -25,6 +29,7 @@ import { useT } from '../../i18n/index.js';
 import { TokenTicket } from '../../components/TokenTicket.jsx';
 import { ShutterHeader } from '../../components/ShutterHeader.jsx';
 import { CustomerSidepanel } from '../../components/CustomerSidepanel.jsx';
+import { SoundPicker } from '../../components/SoundPicker.jsx';
 import { UpiAppLogo } from '../../components/UpiAppLogo.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Button } from '../../components/ui/Button.jsx';
@@ -46,12 +51,24 @@ export default function TrackOrderPage() {
   const [connected, setConnected] = useState(false);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [isRinging, setIsRinging] = useState(false);
   const soundEnabled = usePrefsStore((s) => s.customerSoundEnabled);
   const setSoundEnabled = usePrefsStore((s) => s.setCustomerSoundEnabled);
+  const soundEffect = usePrefsStore((s) => s.customerSoundEffect);
+  const setSoundEffect = usePrefsStore((s) => s.setCustomerSoundEffect);
   const notifiedReadyRef = useRef(false);
   const pendingReadySoundRef = useRef(false);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+  const soundEffectRef = useRef(soundEffect);
+  soundEffectRef.current = soundEffect;
+  const orderInfoRef = useRef({ tokenNumber: '', stallName: '' });
+
+  function stopCustomerAlert() {
+    pendingReadySoundRef.current = false;
+    stopLoopingAlert();
+    setIsRinging(false);
+  }
 
   // Always allow sound ON by default; auto-unlock on first user gesture
   useEffect(() => {
@@ -62,8 +79,15 @@ export default function TrackOrderPage() {
       if (active && ok) {
         setAudioUnlocked(true);
         if (pendingReadySoundRef.current) {
-          pendingReadySoundRef.current = false;
-          playReadyChime();
+          const played = await startLoopingAlert(soundEffectRef.current, {
+            title: `Token #${orderInfoRef.current.tokenNumber} Ready`,
+            artist: orderInfoRef.current.stallName || 'Nukkad',
+            onStop: () => setIsRinging(false),
+          });
+          if (played) {
+            pendingReadySoundRef.current = false;
+            setIsRinging(true);
+          }
         }
       }
     };
@@ -76,6 +100,8 @@ export default function TrackOrderPage() {
       window.removeEventListener('keydown', tryUnlock);
     };
   }, []);
+
+  useEffect(() => () => stopCustomerAlert(), []);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['public-order', publicId],
@@ -127,19 +153,30 @@ export default function TrackOrderPage() {
   }, [publicId, queryClient, refetch]);
 
   useEffect(() => {
+    if (order) {
+      orderInfoRef.current = {
+        tokenNumber: order.tokenNumber,
+        stallName: order.stallName,
+      };
+    }
     if (order?.status === 'ready' && !notifiedReadyRef.current) {
       notifiedReadyRef.current = true;
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate([200, 100, 200]);
-      }
+      setIsRinging(true);
       if (soundEnabledRef.current) {
-        const played = playReadyChime();
-        if (!played) {
-          pendingReadySoundRef.current = true;
-        }
+        startLoopingAlert(soundEffectRef.current, {
+          title: `Token #${order.tokenNumber} Ready to Collect`,
+          artist: order.stallName || 'Nukkad',
+          onStop: () => setIsRinging(false),
+        }).then((played) => {
+          if (!played) {
+            pendingReadySoundRef.current = true;
+          }
+        });
       }
+    } else if (order?.status === 'done' || order?.status === 'cancelled') {
+      stopCustomerAlert();
     }
-  }, [order?.status]);
+  }, [order?.status, order?.tokenNumber, order?.stallName]);
 
   if (isLoading) {
     return (
@@ -195,36 +232,40 @@ export default function TrackOrderPage() {
         onOpenNav={() => setMobilePanelOpen(true)}
         rightSlot={
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={async () => {
-                if (soundEnabled) {
+            <SoundPicker
+              enabled={soundEnabled}
+              onToggleEnabled={async (next) => {
+                if (!next) {
                   setSoundEnabled(false);
-                  pendingReadySoundRef.current = false;
+                  stopCustomerAlert();
                 } else {
                   setSoundEnabled(true);
                   const ok = await unlockAudio();
-                  if (ok) {
-                    setAudioUnlocked(true);
-                    playReadyChime();
+                  if (ok) setAudioUnlocked(true);
+                  if (order.status === 'ready') {
+                    setIsRinging(true);
+                    startLoopingAlert(soundEffectRef.current, {
+                      title: `Token #${order.tokenNumber} Ready to Collect`,
+                      artist: order.stallName || 'Nukkad',
+                      onStop: () => setIsRinging(false),
+                    });
                   }
                 }
               }}
-              aria-label={soundEnabled ? 'Turn off ready alert sound' : 'Turn on ready alert sound'}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-pill border border-border bg-surface-secondary text-[11px] font-bold text-text-primary cursor-pointer"
-            >
-              {soundEnabled ? (
-                <>
-                  <Bell className="w-3.5 h-3.5 text-success" aria-hidden="true" />
-                  <span className="hidden sm:inline">Sound ON</span>
-                </>
-              ) : (
-                <>
-                  <BellOff className="w-3.5 h-3.5 text-text-muted" aria-hidden="true" />
-                  <span className="hidden sm:inline">Muted</span>
-                </>
-              )}
-            </button>
+              soundEffect={soundEffect}
+              onSelectSound={(nextId) => {
+                setSoundEffect(nextId);
+                if (isRinging && soundEnabledRef.current) {
+                  startLoopingAlert(nextId, {
+                    title: `Token #${order.tokenNumber} Ready to Collect`,
+                    artist: order.stallName || 'Nukkad',
+                    onStop: () => setIsRinging(false),
+                  });
+                }
+              }}
+              label="Ready Alert Sound"
+              compact
+            />
             <span
               className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-pill border text-[11px] font-bold uppercase tracking-wider ${
                 connected
@@ -233,7 +274,7 @@ export default function TrackOrderPage() {
               }`}
             >
               <Radio className="w-3 h-3" aria-hidden="true" />
-              <span>{connected ? t('order.live') : t('order.reconnecting')}</span>
+              <span className="hidden sm:inline">{connected ? t('order.live') : t('order.reconnecting')}</span>
             </span>
           </div>
         }
@@ -265,6 +306,17 @@ export default function TrackOrderPage() {
               </Link>
               <span className="text-xs font-mono text-text-muted">ID: {order.publicId}</span>
             </div>
+
+            {isRinging && (
+              <button
+                type="button"
+                onClick={stopCustomerAlert}
+                className="w-full min-h-[52px] px-4 py-3 rounded-md bg-brand text-text-on-brand border border-brand-strong shadow-elevated font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer new-order-pulse"
+              >
+                <VolumeX className="w-5 h-5" />
+                <span>Stop Ready Alert</span>
+              </button>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
               {/* Left: Token + Stepper */}
@@ -412,7 +464,12 @@ export default function TrackOrderPage() {
                       const ok = await unlockAudio();
                       if (ok) {
                         setAudioUnlocked(true);
-                        playReadyChime();
+                        setIsRinging(true);
+                        startLoopingAlert(soundEffectRef.current, {
+                          title: `Token #${order.tokenNumber} Ready to Collect`,
+                          artist: order.stallName || 'Nukkad',
+                          onStop: () => setIsRinging(false),
+                        });
                       }
                     }}
                     className="w-full min-h-[44px] px-4 rounded-md bg-success-soft text-success border border-success/40 font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"

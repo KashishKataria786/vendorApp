@@ -18,18 +18,24 @@ export async function createPublicOrder(slug, payload) {
     throw new AppError(400, 'UPI_UNAVAILABLE', 'This stall only accepts cash right now.');
   }
 
-  // Merge duplicate menuItemId lines safely
-  const qtyById = new Map();
+  // Merge duplicate menuItemId + variantLabel lines safely
+  const lineMap = new Map();
   for (const line of payload.items) {
-    const prev = qtyById.get(line.menuItemId) || 0;
-    const next = prev + line.qty;
-    if (next > 20) {
+    const variantLabel = (line.variantLabel || '').trim();
+    const key = `${line.menuItemId}::${variantLabel.toLowerCase()}`;
+    const prev = lineMap.get(key);
+    const nextQty = (prev?.qty || 0) + line.qty;
+    if (nextQty > 20) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Maximum 20 of the same item per order.');
     }
-    qtyById.set(line.menuItemId, next);
+    lineMap.set(key, {
+      menuItemId: line.menuItemId,
+      variantLabel,
+      qty: nextQty,
+    });
   }
 
-  const itemIds = Array.from(qtyById.keys());
+  const itemIds = Array.from(new Set(Array.from(lineMap.values()).map((l) => l.menuItemId)));
   const dbItems = await MenuItem.find({
     _id: { $in: itemIds },
     vendorId: vendor._id,
@@ -39,20 +45,46 @@ export async function createPublicOrder(slug, payload) {
   const orderItems = [];
   let total = 0;
 
-  for (const [id, qty] of qtyById.entries()) {
-    const dbItem = dbMap.get(id);
+  for (const { menuItemId, variantLabel, qty } of lineMap.values()) {
+    const dbItem = dbMap.get(menuItemId);
     if (!dbItem || !dbItem.isAvailable) {
       const label = dbItem ? dbItem.name : 'An item in your cart';
       throw new AppError(400, 'ITEM_UNAVAILABLE', `${label} just sold out.`);
     }
+
+    let resolvedPrice = dbItem.price;
+    let resolvedVariant = '';
+    const hasVariants = Array.isArray(dbItem.variants) && dbItem.variants.length > 0;
+    if (hasVariants) {
+      const matched = variantLabel
+        ? dbItem.variants.find(
+            (v) => v.label.trim().toLowerCase() === variantLabel.toLowerCase()
+          )
+        : dbItem.variants[0];
+      if (!matched) {
+        throw new AppError(
+          400,
+          'ITEM_UNAVAILABLE',
+          `Selected option "${variantLabel}" is not available for ${dbItem.name}.`
+        );
+      }
+      resolvedPrice = matched.price;
+      resolvedVariant = matched.label;
+    }
+
+    const snapshotName = resolvedVariant
+      ? `${dbItem.name} (${resolvedVariant})`
+      : dbItem.name;
+
     orderItems.push({
       menuItemId: dbItem._id,
-      name: dbItem.name,
-      price: dbItem.price,
+      name: snapshotName,
+      variantLabel: resolvedVariant,
+      price: resolvedPrice,
       qty,
       emoji: dbItem.emoji,
     });
-    total += dbItem.price * qty;
+    total += resolvedPrice * qty;
   }
 
   const dayKey = getIstDayKey();

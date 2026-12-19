@@ -12,12 +12,22 @@ function recentListKey(slug) {
   return `nukkad.recentList.${slug}`;
 }
 
+export function makeCartLineId(menuItemId, variantLabel = '') {
+  const clean = (variantLabel || '').trim();
+  return clean ? `${menuItemId}::${clean}` : menuItemId;
+}
+
 export function loadCartFromStorage(slug) {
   try {
     const raw = localStorage.getItem(cartKey(slug));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((line) => ({
+      ...line,
+      variantLabel: line.variantLabel || '',
+      lineId: line.lineId || makeCartLineId(line.menuItemId, line.variantLabel || ''),
+    }));
   } catch {
     return [];
   }
@@ -78,23 +88,31 @@ export const useCartStore = create((set, get) => ({
     set({ slug, items: loadCartFromStorage(slug) });
   },
 
-  addItem: (slug, menuItem) => {
+  addItem: (slug, menuItem, variant = null) => {
     const current = get().slug === slug ? get().items : loadCartFromStorage(slug);
-    const existing = current.find((i) => i.menuItemId === menuItem._id);
+    const variantLabel = variant?.label || '';
+    const unitPrice = variant?.price ?? menuItem.price;
+    const lineId = makeCartLineId(menuItem._id, variantLabel);
+
+    const existing = current.find((i) => (i.lineId || makeCartLineId(i.menuItemId, i.variantLabel)) === lineId);
     let next;
     if (existing) {
       if (existing.qty >= 20) return;
       next = current.map((i) =>
-        i.menuItemId === menuItem._id ? { ...i, qty: i.qty + 1 } : i
+        (i.lineId || makeCartLineId(i.menuItemId, i.variantLabel)) === lineId
+          ? { ...i, qty: i.qty + 1 }
+          : i
       );
     } else {
       if (current.length >= 15) return;
       next = [
         ...current,
         {
+          lineId,
           menuItemId: menuItem._id,
+          variantLabel,
           name: menuItem.name,
-          price: menuItem.price,
+          price: unitPrice,
           emoji: menuItem.emoji,
           qty: 1,
         },
@@ -104,14 +122,16 @@ export const useCartStore = create((set, get) => ({
     set({ slug, items: next });
   },
 
-  setQty: (slug, menuItemId, qty) => {
+  setQty: (slug, lineIdOrMenuItemId, qty) => {
     const current = get().slug === slug ? get().items : loadCartFromStorage(slug);
+    const matches = (i) =>
+      i.lineId === lineIdOrMenuItemId ||
+      makeCartLineId(i.menuItemId, i.variantLabel) === lineIdOrMenuItemId;
+
     const next =
       qty <= 0
-        ? current.filter((i) => i.menuItemId !== menuItemId)
-        : current.map((i) =>
-            i.menuItemId === menuItemId ? { ...i, qty: Math.min(20, qty) } : i
-          );
+        ? current.filter((i) => !matches(i))
+        : current.map((i) => (matches(i) ? { ...i, qty: Math.min(20, qty) } : i));
     saveCartToStorage(slug, next);
     set({ slug, items: next });
   },
@@ -130,10 +150,34 @@ export const useCartStore = create((set, get) => ({
     for (const line of current) {
       const fresh = byId.get(line.menuItemId);
       if (!fresh || !fresh.isAvailable) {
-        removedNames.push(line.name);
+        removedNames.push(line.variantLabel ? `${line.name} (${line.variantLabel})` : line.name);
+        continue;
+      }
+
+      const hasVariants = Array.isArray(fresh.variants) && fresh.variants.length > 0;
+      if (hasVariants) {
+        const matched = line.variantLabel
+          ? fresh.variants.find(
+              (v) => v.label.trim().toLowerCase() === line.variantLabel.trim().toLowerCase()
+            )
+          : fresh.variants[0];
+        if (!matched) {
+          removedNames.push(`${line.name} (${line.variantLabel})`);
+          continue;
+        }
+        next.push({
+          ...line,
+          lineId: makeCartLineId(fresh._id, matched.label),
+          variantLabel: matched.label,
+          name: fresh.name,
+          price: matched.price,
+          emoji: fresh.emoji,
+        });
       } else {
         next.push({
           ...line,
+          lineId: makeCartLineId(fresh._id, ''),
+          variantLabel: '',
           name: fresh.name,
           price: fresh.price,
           emoji: fresh.emoji,
@@ -141,10 +185,8 @@ export const useCartStore = create((set, get) => ({
       }
     }
 
-    if (removedNames.length > 0 || next.length !== current.length) {
-      saveCartToStorage(slug, next);
-      set({ slug, items: next });
-    }
+    saveCartToStorage(slug, next);
+    set({ slug, items: next });
     return removedNames;
   },
 }));

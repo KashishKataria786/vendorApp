@@ -6,6 +6,8 @@ const THEME_KEY = 'nukkad.theme';
 const CUSTOM_THEME_KEY = 'nukkad.customTheme';
 const VENDOR_SOUND_KEY = 'nukkad.sound.vendor';
 const CUSTOMER_SOUND_KEY = 'nukkad.sound.customer';
+const VENDOR_SOUND_EFFECT_KEY = 'nukkad.soundEffect.vendor';
+const CUSTOMER_SOUND_EFFECT_KEY = 'nukkad.soundEffect.customer';
 
 function loadString(key) {
   try {
@@ -41,6 +43,8 @@ export const usePrefsStore = create((set, get) => ({
   customTheme: loadCustomTheme(),
   vendorSoundEnabled: loadBoolDefaultTrue(VENDOR_SOUND_KEY),
   customerSoundEnabled: loadBoolDefaultTrue(CUSTOMER_SOUND_KEY),
+  vendorSoundEffect: loadString(VENDOR_SOUND_EFFECT_KEY) || 'chime',
+  customerSoundEffect: loadString(CUSTOMER_SOUND_EFFECT_KEY) || 'ascending',
   setVendorSoundEnabled: (enabled) => {
     try {
       localStorage.setItem(VENDOR_SOUND_KEY, String(Boolean(enabled)));
@@ -56,6 +60,22 @@ export const usePrefsStore = create((set, get) => ({
       // ignore
     }
     set({ customerSoundEnabled: Boolean(enabled) });
+  },
+  setVendorSoundEffect: (soundId) => {
+    try {
+      localStorage.setItem(VENDOR_SOUND_EFFECT_KEY, soundId);
+    } catch {
+      // ignore
+    }
+    set({ vendorSoundEffect: soundId });
+  },
+  setCustomerSoundEffect: (soundId) => {
+    try {
+      localStorage.setItem(CUSTOMER_SOUND_EFFECT_KEY, soundId);
+    } catch {
+      // ignore
+    }
+    set({ customerSoundEffect: soundId });
   },
   setLanguage: (language) => {
     try {

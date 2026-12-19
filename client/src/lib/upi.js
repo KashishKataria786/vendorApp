@@ -32,7 +32,7 @@ export const UPI_APPS = [
   {
     id: 'paytm',
     name: 'Paytm',
-    scheme: 'paytmmp://pay',
+    scheme: 'paytmmp://upi/pay',
     accent: '#00BAF2',
     short: 'Paytm',
   },

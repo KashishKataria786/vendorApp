@@ -22,6 +22,11 @@ function isSafeHttpUrl(val) {
   }
 }
 
+const variantSchema = z.object({
+  label: z.string().trim().min(1, 'Variant label is required').max(24),
+  price: z.number().int().min(1, 'Variant price must be at least ₹1').max(9999),
+});
+
 const createItemSchema = z.object({
   name: z.string().trim().min(1, 'Item name is required').max(40),
   price: z.number().int().min(1, 'Price must be at least ₹1').max(9999),
@@ -34,6 +39,9 @@ const createItemSchema = z.object({
     .refine(isSafeHttpUrl, 'Enter a valid http/https image URL')
     .optional()
     .default(''),
+  dietType: z.enum(['veg', 'non-veg', 'egg', 'none']).optional().default('veg'),
+  serves: z.string().trim().max(24).optional().default(''),
+  variants: z.array(variantSchema).max(6).optional().default([]),
   isAvailable: z.boolean().optional().default(true),
   sortOrder: z.number().int().optional(),
 });
@@ -49,6 +57,9 @@ const updateItemSchema = z.object({
     .max(500)
     .refine(isSafeHttpUrl, 'Enter a valid http/https image URL')
     .optional(),
+  dietType: z.enum(['veg', 'non-veg', 'egg', 'none']).optional(),
+  serves: z.string().trim().max(24).optional(),
+  variants: z.array(variantSchema).max(6).optional(),
   isAvailable: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
 });
@@ -72,13 +83,19 @@ router.post('/', validate({ body: createItemSchema }), async (req, res, next) =>
       sortOrder = last ? last.sortOrder + 1 : 1;
     }
 
+    const variants = req.body.variants || [];
+    const basePrice = variants.length > 0 ? Math.min(...variants.map((v) => v.price)) : req.body.price;
+
     const item = await MenuItem.create({
       vendorId: req.vendorId,
       name: req.body.name,
-      price: req.body.price,
+      price: basePrice,
       category: req.body.category,
       emoji: req.body.emoji,
       imageUrl: req.body.imageUrl || '',
+      dietType: req.body.dietType,
+      serves: req.body.serves || '',
+      variants,
       isAvailable: req.body.isAvailable,
       sortOrder,
     });
@@ -91,9 +108,14 @@ router.post('/', validate({ body: createItemSchema }), async (req, res, next) =>
 
 router.patch('/:id', validate({ params: objectIdParam, body: updateItemSchema }), async (req, res, next) => {
   try {
+    const payload = { ...req.body };
+    if (Array.isArray(payload.variants) && payload.variants.length > 0) {
+      payload.price = Math.min(...payload.variants.map((v) => v.price));
+    }
+
     const item = await MenuItem.findOneAndUpdate(
       { _id: req.params.id, vendorId: req.vendorId },
-      req.body,
+      payload,
       { new: true }
     );
     if (!item) {
