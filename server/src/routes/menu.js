@@ -12,11 +12,28 @@ const objectIdParam = z.object({
   id: z.string().refine((v) => mongoose.Types.ObjectId.isValid(v), 'Invalid item id'),
 });
 
+function isSafeHttpUrl(val) {
+  if (val === '') return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 const createItemSchema = z.object({
   name: z.string().trim().min(1, 'Item name is required').max(40),
   price: z.number().int().min(1, 'Price must be at least ₹1').max(9999),
   category: z.string().trim().min(1).max(20).optional().default('Menu'),
   emoji: z.string().trim().min(1).max(8).optional().default('🍽️'),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(isSafeHttpUrl, 'Enter a valid http/https image URL')
+    .optional()
+    .default(''),
   isAvailable: z.boolean().optional().default(true),
   sortOrder: z.number().int().optional(),
 });
@@ -26,6 +43,12 @@ const updateItemSchema = z.object({
   price: z.number().int().min(1).max(9999).optional(),
   category: z.string().trim().min(1).max(20).optional(),
   emoji: z.string().trim().min(1).max(8).optional(),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(isSafeHttpUrl, 'Enter a valid http/https image URL')
+    .optional(),
   isAvailable: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
 });
@@ -55,6 +78,7 @@ router.post('/', validate({ body: createItemSchema }), async (req, res, next) =>
       price: req.body.price,
       category: req.body.category,
       emoji: req.body.emoji,
+      imageUrl: req.body.imageUrl || '',
       isAvailable: req.body.isAvailable,
       sortOrder,
     });

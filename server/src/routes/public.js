@@ -42,6 +42,71 @@ const createOrderSchema = z.object({
   paymentMethod: z.enum(['cash', 'upi']),
 });
 
+function pickPublicVendor(vendor) {
+  return {
+    stallName: vendor.stallName,
+    slug: vendor.slug,
+    tagline: vendor.tagline || '',
+    isOpen: vendor.isOpen,
+    upiId: vendor.upiId || '',
+    language: vendor.language,
+    themePrimary: vendor.themePrimary || '#FC8019',
+    themeSurface: vendor.themeSurface || '#FFF9F3',
+    themeInk: vendor.themeInk || '#1C1917',
+    themeSidebar: vendor.themeSidebar || '#181615',
+    customerLayout: vendor.customerLayout || 'grid',
+    cardRadius: vendor.cardRadius || 'soft',
+    heroBannerUrl: vendor.heroBannerUrl || '',
+    logoType: vendor.logoType || 'monogram',
+    logoIcon: vendor.logoIcon || 'store',
+    logoText: vendor.logoText || '',
+    logoUrl: vendor.logoUrl || '',
+  };
+}
+
+router.get('/vendors', async (_req, res, next) => {
+  try {
+    const vendors = await Vendor.find({})
+      .sort({ isOpen: -1, createdAt: 1 })
+      .limit(24);
+
+    const vendorIds = vendors.map((v) => v._id);
+    const items = await MenuItem.find({ vendorId: { $in: vendorIds }, isAvailable: true })
+      .sort({ sortOrder: 1 })
+      .select('vendorId name price category emoji imageUrl');
+
+    const itemsByVendor = new Map();
+    for (const item of items) {
+      const key = String(item.vendorId);
+      if (!itemsByVendor.has(key)) itemsByVendor.set(key, []);
+      itemsByVendor.get(key).push(item);
+    }
+
+    res.json({
+      vendors: vendors.map((v) => {
+        const vItems = itemsByVendor.get(String(v._id)) || [];
+        const categories = Array.from(new Set(vItems.map((i) => i.category || 'Menu')));
+        const coverImage =
+          v.heroBannerUrl || vItems.find((i) => i.imageUrl)?.imageUrl || '';
+        return {
+          ...pickPublicVendor(v),
+          itemCount: vItems.length,
+          categories,
+          coverImage,
+          sampleItems: vItems.slice(0, 3).map((i) => ({
+            name: i.name,
+            price: i.price,
+            emoji: i.emoji,
+            imageUrl: i.imageUrl || '',
+          })),
+        };
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/vendors/:slug', validate({ params: slugParam }), async (req, res, next) => {
   try {
     const vendor = await Vendor.findOne({ slug: req.params.slug.toLowerCase() });
@@ -51,16 +116,10 @@ router.get('/vendors/:slug', validate({ params: slugParam }), async (req, res, n
 
     const items = await MenuItem.find({ vendorId: vendor._id })
       .sort({ sortOrder: 1, createdAt: 1 })
-      .select('name price category emoji isAvailable sortOrder');
+      .select('name price category emoji imageUrl isAvailable sortOrder');
 
     res.json({
-      vendor: {
-        stallName: vendor.stallName,
-        slug: vendor.slug,
-        isOpen: vendor.isOpen,
-        upiId: vendor.upiId || '',
-        language: vendor.language,
-      },
+      vendor: pickPublicVendor(vendor),
       items,
     });
   } catch (err) {
@@ -100,7 +159,7 @@ router.get('/orders/:publicId', validate({ params: publicIdParam }), async (req,
       throw new AppError(404, 'NOT_FOUND', 'Order not found.');
     }
 
-    const vendor = await Vendor.findById(order.vendorId).select('stallName slug upiId language');
+    const vendor = await Vendor.findById(order.vendorId);
 
     res.json({
       order: {
@@ -115,6 +174,17 @@ router.get('/orders/:publicId', validate({ params: publicIdParam }), async (req,
         slug: vendor?.slug || '',
         upiId: vendor?.upiId || '',
         language: vendor?.language || 'hi',
+        themePrimary: vendor?.themePrimary || '#FC8019',
+        themeSurface: vendor?.themeSurface || '#FFF9F3',
+        themeInk: vendor?.themeInk || '#1C1917',
+        themeSidebar: vendor?.themeSidebar || '#181615',
+        customerLayout: vendor?.customerLayout || 'grid',
+        cardRadius: vendor?.cardRadius || 'soft',
+        heroBannerUrl: vendor?.heroBannerUrl || '',
+        logoType: vendor?.logoType || 'monogram',
+        logoIcon: vendor?.logoIcon || 'store',
+        logoText: vendor?.logoText || '',
+        logoUrl: vendor?.logoUrl || '',
         createdAt: order.createdAt,
       },
     });

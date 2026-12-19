@@ -191,4 +191,62 @@ describe('Phase 4-6: Status transitions, vendor isolation, stats, rate limit', (
     expect(blocked.body.error.code).toBe('RATE_LIMITED');
     delete process.env.ENABLE_RATE_LIMIT_TEST;
   });
+
+  it('updates vendor custom theme, customer layout, logo, and item images publicly', async () => {
+    const { token } = await createVendorWithItem('9876543288', 'theme-stall');
+
+    const patchRes = await request(app)
+      .patch('/api/vendor/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        stallName: 'Chai Corner',
+        ownerName: 'Vikram',
+        tagline: 'Hot chai & samosas',
+        themePrimary: '#E4670B',
+        themeSurface: '#FFF9F3',
+        themeInk: '#1C1917',
+        themeSidebar: '#181615',
+        customerLayout: 'list',
+        cardRadius: 'pill',
+        heroBannerUrl: 'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+        logoType: 'url',
+        logoUrl: 'https://res.cloudinary.com/demo/image/upload/logo.png',
+      });
+
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.vendor.stallName).toBe('Chai Corner');
+    expect(patchRes.body.vendor.themePrimary).toBe('#E4670B');
+    expect(patchRes.body.vendor.customerLayout).toBe('list');
+    expect(patchRes.body.vendor.cardRadius).toBe('pill');
+    expect(patchRes.body.vendor.logoType).toBe('url');
+    expect(patchRes.body.vendor.logoUrl).toBe('https://res.cloudinary.com/demo/image/upload/logo.png');
+
+    const itemRes = await request(app)
+      .post('/api/menu')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Kesar Chai',
+        price: 25,
+        category: 'Chai',
+        emoji: '☕',
+        imageUrl: 'https://res.cloudinary.com/demo/image/upload/chai.jpg',
+      });
+    expect(itemRes.status).toBe(201);
+    expect(itemRes.body.item.imageUrl).toBe('https://res.cloudinary.com/demo/image/upload/chai.jpg');
+
+    const publicRes = await request(app).get('/api/public/vendors/theme-stall');
+    expect(publicRes.status).toBe(200);
+    expect(publicRes.body.vendor.themePrimary).toBe('#E4670B');
+    expect(publicRes.body.vendor.customerLayout).toBe('list');
+    expect(publicRes.body.vendor.heroBannerUrl).toBe(
+      'https://res.cloudinary.com/demo/image/upload/sample.jpg'
+    );
+    expect(publicRes.body.items.some((i) => i.imageUrl === 'https://res.cloudinary.com/demo/image/upload/chai.jpg')).toBe(
+      true
+    );
+
+    const dirRes = await request(app).get('/api/public/vendors');
+    expect(dirRes.status).toBe(200);
+    expect(dirRes.body.vendors.some((v) => v.slug === 'theme-stall')).toBe(true);
+  });
 });

@@ -8,6 +8,10 @@ function recentKey(slug) {
   return `nukkad.recent.${slug}`;
 }
 
+function recentListKey(slug) {
+  return `nukkad.recentList.${slug}`;
+}
+
 export function loadCartFromStorage(slug) {
   try {
     const raw = localStorage.getItem(cartKey(slug));
@@ -34,6 +38,9 @@ function saveCartToStorage(slug, items) {
 export function saveRecentOrder(slug, orderSummary) {
   try {
     localStorage.setItem(recentKey(slug), JSON.stringify(orderSummary));
+    const existing = loadRecentOrders(slug).filter((o) => o.publicId !== orderSummary.publicId);
+    const updated = [orderSummary, ...existing].slice(0, 6);
+    localStorage.setItem(recentListKey(slug), JSON.stringify(updated));
   } catch {
     // ignore
   }
@@ -45,6 +52,20 @@ export function loadRecentOrder(slug) {
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
+  }
+}
+
+export function loadRecentOrders(slug) {
+  try {
+    const raw = localStorage.getItem(recentListKey(slug));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    }
+    const single = loadRecentOrder(slug);
+    return single ? [single] : [];
+  } catch {
+    return [];
   }
 }
 

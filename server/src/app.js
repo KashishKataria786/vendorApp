@@ -14,8 +14,12 @@ import statsRoutes from './routes/stats.js';
 
 export function createApp() {
   const app = express();
-app.set('trust proxy', 1)
-  app.use(helmet());
+  app.set('trust proxy', 1);
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+    })
+  );
   app.use(
     cors({
       origin: env.clientUrl,

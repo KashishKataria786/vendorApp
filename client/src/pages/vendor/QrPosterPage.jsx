@@ -5,6 +5,7 @@ import { useAuthStore } from '../../store/authStore.js';
 import { useT } from '../../i18n/index.js';
 import { BRAND } from '../../config/brand.js';
 import { Button } from '../../components/ui/Button.jsx';
+import { BrandMark } from '../../components/BrandMark.jsx';
 
 export default function QrPosterPage() {
   const { token, vendor } = useAuthStore();
@@ -43,8 +44,10 @@ export default function QrPosterPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <h1 className="font-display text-[28px] leading-[34px]">{t('qr.title')}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-divider print:hidden">
+        <h1 className="font-display text-2xl font-extrabold text-text-primary">
+          {t('qr.title')}
+        </h1>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={handleDownload} disabled={!qrUrl}>
             <Download className="w-4 h-4" />
@@ -58,33 +61,48 @@ export default function QrPosterPage() {
       </div>
 
       {publicUrl && (
-        <div className="bg-paper border border-line rounded-card p-3 flex items-center justify-between gap-3 print:hidden">
+        <div className="bg-surface border border-border rounded-card p-3.5 flex items-center justify-between gap-3 print:hidden">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-muted">{t('qr.linkLabel')}</p>
-            <p className="text-sm font-bold truncate">{publicUrl}</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+              {t('qr.linkLabel')}
+            </p>
+            <p className="text-sm font-mono font-semibold text-text-primary truncate">{publicUrl}</p>
           </div>
           <a
             href={`/v/${vendor.slug}`}
             target="_blank"
             rel="noreferrer"
-            className="min-h-[40px] px-3 rounded-btn border border-ink bg-chalk inline-flex items-center gap-1.5 text-sm font-bold shrink-0"
+            className="min-h-[38px] px-3 rounded-md border border-border bg-surface-secondary text-text-primary hover:border-brand inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider shrink-0"
           >
             <span>Open</span>
-            <ExternalLink className="w-4 h-4" />
+            <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
       )}
 
       {/* Printable Poster (A5 / A4 friendly) */}
-      <div className="bg-paper border-2 border-ink rounded-card overflow-hidden max-w-md mx-auto print:max-w-none print:border-2 print:shadow-none">
-        <div className="shutter-bg text-white px-6 py-5 text-center border-b-2 border-ink">
-          <h2 className="font-display text-4xl text-signboard">
-            {vendor?.stallName || BRAND.name}
-          </h2>
+      <div className="bg-surface border-2 border-border-strong rounded-lg overflow-hidden max-w-md mx-auto print:max-w-none print:shadow-none">
+        <div className="bg-sidebar-bg text-sidebar-text px-5 py-3 flex items-center justify-between border-b-2 border-border-strong">
+          <span className="text-xs font-bold uppercase tracking-widest">{BRAND.name}</span>
+          <span className="text-[11px] font-mono text-sidebar-muted">/v/{vendor?.slug}</span>
         </div>
 
-        <div className="p-6 flex flex-col items-center text-center space-y-4">
-          <div className="p-3 bg-white border-2 border-ink rounded-card">
+        <div className="p-8 flex flex-col items-center text-center space-y-5">
+          <div className="flex flex-col items-center gap-2">
+            <BrandMark
+              logoType={vendor?.logoType}
+              logoIcon={vendor?.logoIcon}
+              logoText={vendor?.logoText}
+              logoUrl={vendor?.logoUrl}
+              stallName={vendor?.stallName || BRAND.name}
+              size="lg"
+            />
+            <h2 className="font-display text-3xl font-extrabold text-text-primary">
+              {vendor?.stallName || BRAND.name}
+            </h2>
+          </div>
+
+          <div className="p-4 bg-white border-2 border-border-strong rounded-card">
             {qrUrl ? (
               <img
                 src={qrUrl}
@@ -92,20 +110,20 @@ export default function QrPosterPage() {
                 className="w-64 h-64 print:w-[8.5cm] print:h-[8.5cm] object-contain"
               />
             ) : (
-              <div className="w-64 h-64 bg-chalk flex items-center justify-center text-muted">
+              <div className="w-64 h-64 bg-surface-secondary flex items-center justify-center text-text-muted text-xs font-bold uppercase">
                 Loading QR...
               </div>
             )}
           </div>
 
-          <div className="space-y-1">
-            <p className="font-display text-2xl text-ink">Scan, order, enjoy.</p>
-            <p className="font-display text-xl text-shutter-strong">
-              स्कैन करें, ऑर्डर करें, स्वाद लें
+          <div className="space-y-1 pt-2 border-t border-dashed border-border w-full">
+            <p className="font-display text-lg font-bold text-text-primary">
+              Scan to view menu and order
+            </p>
+            <p className="font-display text-base font-semibold text-brand-strong">
+              मेनू देखने और ऑर्डर करने के लिए स्कैन करें
             </p>
           </div>
-
-          <p className="text-xs font-semibold text-muted">{BRAND.name}</p>
         </div>
       </div>
     </div>

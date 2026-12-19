@@ -54,15 +54,17 @@ export default function HistoryPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-[28px] leading-[34px]">{t('history.title')}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-divider">
+        <h1 className="font-display text-2xl font-extrabold text-text-primary">
+          {t('history.title')}
+        </h1>
         <div className="flex items-center gap-2">
           <input
             type="date"
             aria-label="Date"
             value={date}
             onChange={(e) => handleDateChange(e.target.value)}
-            className="min-h-[44px] px-3 rounded-btn border-2 border-ink bg-paper text-ink font-semibold"
+            className="min-h-[42px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary font-semibold focus:border-brand outline-none"
           />
           {orders.length > 0 && (
             <Button variant="secondary" onClick={exportCsv}>
@@ -74,31 +76,34 @@ export default function HistoryPage() {
       </div>
 
       {isLoading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
+        <div className="space-y-2.5">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
         </div>
       ) : orders.length === 0 ? (
-        <div className="bg-paper border border-line rounded-card p-6 text-center text-muted">
+        <div className="bg-surface border border-border rounded-card p-8 text-center text-sm text-text-secondary">
           {t('empty.history')}
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="bg-surface border border-border rounded-card divide-y divide-divider">
           {orders.map((o) => (
-            <div key={o._id} className="bg-paper border border-line rounded-card p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
+            <div key={o._id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
                 <div className="flex items-center gap-3">
-                  <span className="font-display text-2xl tabular-nums">#{o.tokenNumber}</span>
-                  <span className="text-sm text-muted">{formatClockTime(o.createdAt)}</span>
+                  <span className="px-2 py-0.5 bg-surface-secondary border border-border-strong font-display text-base font-extrabold tabular-nums text-text-primary rounded-md">
+                    #{o.tokenNumber}
+                  </span>
+                  <span className="text-xs font-mono text-text-secondary">{formatClockTime(o.createdAt)}</span>
+                  <Badge tone="neutral">{o.paymentMethod === 'upi' ? 'UPI' : 'Cash'}</Badge>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold tabular-nums">{formatRupees(o.total)}</span>
-                  <Badge tone={o.status}>{t(`status.${o.status}`)}</Badge>
-                </div>
+                <p className="text-xs font-medium text-text-secondary">
+                  {o.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}
+                </p>
               </div>
-              <p className="text-sm text-muted">
-                {o.items.map((i) => `${i.qty} x ${i.name}`).join(', ')}
-              </p>
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="font-bold text-base tabular-nums text-text-primary">{formatRupees(o.total)}</span>
+                <Badge tone={o.status}>{t(`status.${o.status}`)}</Badge>
+              </div>
             </div>
           ))}
         </div>

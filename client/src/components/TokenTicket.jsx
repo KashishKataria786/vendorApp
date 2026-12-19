@@ -1,47 +1,53 @@
 import { motion } from 'framer-motion';
+import { Bell, Check, CheckCircle2, Flame, XCircle } from 'lucide-react';
 import { useT } from '../i18n/index.js';
+import { Badge } from './ui/Badge.jsx';
+
+const STATUS_ICONS = {
+  new: Bell,
+  preparing: Flame,
+  ready: CheckCircle2,
+  done: Check,
+  cancelled: XCircle,
+};
 
 export function TokenTicket({ stallName, tokenNumber, status, vendorLang }) {
   const { t } = useT(vendorLang);
   const isReady = status === 'ready';
   const isCancelled = status === 'cancelled';
+  const StatusIcon = STATUS_ICONS[status] || Bell;
 
   return (
     <motion.div
-      animate={isReady ? { scale: [1, 1.03, 1] } : { scale: 1 }}
-      transition={{ duration: 0.45 }}
-      className={`relative bg-signboard text-ink rounded-ticket shadow-hard mx-auto max-w-sm overflow-hidden ${
-        isReady ? 'border-[3px] border-ink' : 'border-2 border-ink'
+      animate={isReady ? { scale: [1, 1.02, 1] } : { scale: 1 }}
+      transition={{ duration: 0.28 }}
+      className={`bg-surface rounded-lg overflow-hidden border shadow-elevated ${
+        isReady ? 'border-success ring-2 ring-success/20' : 'border-border'
       }`}
     >
-      {/* Left and right ticket notches */}
-      <span
-        aria-hidden="true"
-        className="absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-pill bg-chalk border-2 border-ink"
-      />
-      <span
-        aria-hidden="true"
-        className="absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-pill bg-chalk border-2 border-ink"
-      />
-
-      <div className="px-6 pt-4 pb-3 text-center">
-        <p className="text-sm font-bold text-ink/80 truncate">{stallName}</p>
-        <p className="text-xs font-semibold text-ink/70 mt-0.5">{t('order.token')}</p>
+      <div className="bg-sidebar-bg text-sidebar-text px-5 py-3 flex items-center justify-between">
+        <span className="text-xs font-bold truncate">{stallName}</span>
+        <span className="text-xs font-semibold text-sidebar-muted">{t('order.token')}</span>
       </div>
 
-      <div className="border-t-2 border-dashed border-ink/50 mx-4" />
-
-      <div className="px-6 py-5 text-center">
+      <div className="px-6 py-6 text-center bg-surface">
         <p
-          className={`font-display text-[96px] leading-[96px] tabular-nums ${
-            isCancelled ? 'line-through text-mirchi' : 'text-ink'
+          className={`font-display text-[64px] leading-[72px] font-extrabold tabular-nums ${
+            isCancelled ? 'line-through text-danger' : 'text-brand-strong'
           }`}
         >
-          {tokenNumber}
+          #{tokenNumber}
         </p>
-        <p className="mt-2 text-lg font-bold">
-          {t(`status.${status}`)}
-        </p>
+
+        <div className="mt-4 pt-4 border-t border-dashed border-border flex flex-col items-center gap-2">
+          <Badge tone={status} icon={StatusIcon}>
+            {t(`status.${status}`)}
+          </Badge>
+
+          {!isCancelled && (
+            <p className="text-xs font-medium text-text-muted">{t('order.keepHandy')}</p>
+          )}
+        </div>
       </div>
     </motion.div>
   );

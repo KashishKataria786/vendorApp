@@ -11,6 +11,7 @@ import { useAuthStore } from '../../store/authStore.js';
 import { BRAND } from '../../config/brand.js';
 import { useT } from '../../i18n/index.js';
 import { OrderCard } from '../../components/OrderCard.jsx';
+import { StatTile } from '../../components/StatTile.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Sheet } from '../../components/ui/Sheet.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
@@ -45,13 +46,11 @@ export default function OrdersBoardPage() {
 
   const orders = data?.orders || [];
 
-  // Re-render elapsed minutes every 30s
   useEffect(() => {
     const id = setInterval(() => setTick((n) => n + 1), 30000);
     return () => clearInterval(id);
   }, []);
 
-  // Wake Lock while board is open
   useEffect(() => {
     acquireWakeLock();
     const onVisibility = () => {
@@ -94,7 +93,6 @@ export default function OrdersBoardPage() {
     }
   }
 
-  // Stop ringing on any screen touch / pointerdown
   useEffect(() => {
     if (ringingIds.size === 0) return;
     const onTouch = () => stopRinging();
@@ -104,7 +102,6 @@ export default function OrdersBoardPage() {
 
   useEffect(() => () => stopRinging(), []);
 
-  // Socket.io live updates
   useEffect(() => {
     if (!token) return;
     const socket = createVendorSocket(token);
@@ -153,7 +150,14 @@ export default function OrdersBoardPage() {
     return res;
   }, [orders]);
 
-  // Tab title indicator
+  const todayRevenue = useMemo(
+    () =>
+      orders
+        .filter((o) => o.status !== 'cancelled')
+        .reduce((sum, o) => sum + (o.total || 0), 0),
+    [orders]
+  );
+
   useEffect(() => {
     const count = grouped.new.length;
     document.title = count > 0 ? `(${count}) ${BRAND.name}` : BRAND.name;
@@ -207,9 +211,9 @@ export default function OrdersBoardPage() {
   function renderColumn(list) {
     if (list.length === 0) {
       return (
-        <p className="text-sm text-muted py-6 text-center bg-paper border border-line rounded-card">
-          —
-        </p>
+        <div className="text-xs font-bold uppercase tracking-wider text-text-muted py-8 text-center bg-surface border border-dashed border-border rounded-card">
+          No active tickets
+        </div>
       );
     }
     return (
@@ -236,15 +240,22 @@ export default function OrdersBoardPage() {
   const activeOrdersCount = grouped.new.length + grouped.preparing.length + grouped.ready.length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 text-sm font-bold">
-          <Radio
-            className={`w-4 h-4 ${connected ? 'text-pudina' : 'text-signboard'}`}
-            aria-hidden="true"
-          />
-          <span className={connected ? 'text-pudina' : 'text-muted'}>
-            {connected ? t('order.live') : t('order.reconnecting')}
+    <div className="space-y-5">
+      {/* Control & Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-surface border border-border rounded-card p-3">
+        <div className="flex items-center gap-3">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-pill border text-[11px] font-bold uppercase tracking-wider ${
+              connected
+                ? 'bg-success-soft text-success border-success'
+                : 'bg-warning-soft text-warning border-warning'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{connected ? t('order.live') : t('order.reconnecting')}</span>
+          </span>
+          <span className="text-xs font-semibold text-text-secondary hidden sm:inline tabular-nums">
+            {activeOrdersCount} active • {grouped.finished.length} finished
           </span>
         </div>
 
@@ -254,44 +265,52 @@ export default function OrdersBoardPage() {
             if (!audioUnlocked) handleEnableSound();
             else setMuted((m) => !m);
           }}
-          className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-pill bg-paper border border-ink text-sm font-bold cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-md bg-surface-secondary border border-border hover:border-border-strong text-xs font-bold uppercase tracking-wider text-text-primary cursor-pointer"
         >
           {muted || !audioUnlocked ? (
             <>
-              <BellOff className="w-4 h-4 text-muted" />
+              <BellOff className="w-3.5 h-3.5 text-text-muted" />
               <span>{t('vendor.soundOff')}</span>
             </>
           ) : (
             <>
-              <Bell className="w-4 h-4 text-pudina" />
+              <Bell className="w-3.5 h-3.5 text-success" />
               <span>{t('vendor.soundOn')}</span>
             </>
           )}
         </button>
       </div>
 
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatTile label={t('vendor.newCol')} value={grouped.new.length} accent={grouped.new.length > 0} />
+        <StatTile label={t('vendor.preparingCol')} value={grouped.preparing.length} />
+        <StatTile label={t('vendor.readyCol')} value={grouped.ready.length} />
+        <StatTile label={t('stats.revenue')} value={formatRupees(todayRevenue)} />
+      </div>
+
       {!audioUnlocked && (
         <button
           type="button"
           onClick={handleEnableSound}
-          className="w-full min-h-[48px] px-4 py-2 rounded-card bg-signboard text-ink border-2 border-ink shadow-hard font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[44px] px-4 py-2 rounded-md bg-warning-soft text-warning border border-warning font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Bell className="w-5 h-5" />
+          <Bell className="w-4 h-4" />
           <span>{t('vendor.soundBanner')}</span>
         </button>
       )}
 
       {isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-36 w-full" />
-          <Skeleton className="h-36 w-full" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-44 w-full" />
         </div>
       ) : activeOrdersCount === 0 && grouped.finished.length === 0 ? (
         <EmptyState icon={ClipboardList} message={t('empty.orders')} />
       ) : (
         <>
-          {/* Mobile tabs */}
-          <div className="md:hidden grid grid-cols-3 gap-2">
+          <div className="md:hidden grid grid-cols-3 gap-1.5">
             {[
               { key: 'new', label: `${t('vendor.newCol')} (${grouped.new.length})` },
               { key: 'preparing', label: `${t('vendor.preparingCol')} (${grouped.preparing.length})` },
@@ -301,10 +320,10 @@ export default function OrdersBoardPage() {
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`min-h-[44px] px-2 rounded-btn border-2 font-bold text-sm cursor-pointer ${
+                className={`min-h-[42px] px-2 rounded-md border font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer ${
                   activeTab === tab.key
-                    ? 'bg-shutter text-white border-ink'
-                    : 'bg-paper text-ink border-line'
+                    ? 'bg-brand-strong text-text-on-brand border-border-strong'
+                    : 'bg-surface text-text-secondary border-border hover:bg-surface-secondary'
                 }`}
               >
                 {tab.label}
@@ -314,24 +333,40 @@ export default function OrdersBoardPage() {
 
           <div className="md:hidden">{renderColumn(grouped[activeTab])}</div>
 
-          {/* Desktop 3 columns */}
           <div className="hidden md:grid md:grid-cols-3 gap-4 items-start">
-            <section className="space-y-2">
-              <h2 className="font-bold text-base px-1">
-                {t('vendor.newCol')} ({grouped.new.length})
-              </h2>
+            <section className="bg-surface-secondary/50 border border-border rounded-card p-3 space-y-3">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <h3 className="font-display font-bold text-xs uppercase tracking-wider text-text-primary">
+                  {t('vendor.newCol')}
+                </h3>
+                <span className="px-2 py-0.5 bg-surface border border-border text-xs font-bold tabular-nums">
+                  {grouped.new.length}
+                </span>
+              </div>
               {renderColumn(grouped.new)}
             </section>
-            <section className="space-y-2">
-              <h2 className="font-bold text-base px-1">
-                {t('vendor.preparingCol')} ({grouped.preparing.length})
-              </h2>
+
+            <section className="bg-surface-secondary/50 border border-border rounded-card p-3 space-y-3">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <h3 className="font-display font-bold text-xs uppercase tracking-wider text-text-primary">
+                  {t('vendor.preparingCol')}
+                </h3>
+                <span className="px-2 py-0.5 bg-surface border border-border text-xs font-bold tabular-nums">
+                  {grouped.preparing.length}
+                </span>
+              </div>
               {renderColumn(grouped.preparing)}
             </section>
-            <section className="space-y-2">
-              <h2 className="font-bold text-base px-1">
-                {t('vendor.readyCol')} ({grouped.ready.length})
-              </h2>
+
+            <section className="bg-surface-secondary/50 border border-border rounded-card p-3 space-y-3">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <h3 className="font-display font-bold text-xs uppercase tracking-wider text-text-primary">
+                  {t('vendor.readyCol')}
+                </h3>
+                <span className="px-2 py-0.5 bg-surface border border-border text-xs font-bold tabular-nums">
+                  {grouped.ready.length}
+                </span>
+              </div>
               {renderColumn(grouped.ready)}
             </section>
           </div>
@@ -341,7 +376,7 @@ export default function OrdersBoardPage() {
               <button
                 type="button"
                 onClick={() => setShowFinished((s) => !s)}
-                className="w-full min-h-[48px] px-4 rounded-card bg-paper border border-line flex items-center justify-between font-bold text-sm cursor-pointer"
+                className="w-full min-h-[44px] px-4 rounded-md bg-surface border border-border flex items-center justify-between font-bold text-xs uppercase tracking-wider text-text-primary cursor-pointer hover:border-border-strong"
               >
                 <span>
                   {t('vendor.finishedToday')} ({grouped.finished.length})
@@ -350,26 +385,28 @@ export default function OrdersBoardPage() {
               </button>
 
               {showFinished && (
-                <div className="mt-2 space-y-2">
+                <div className="mt-2 border border-border rounded-card bg-surface divide-y divide-divider">
                   {grouped.finished.map((o) => (
                     <div
                       key={o._id}
-                      className="bg-paper border border-line rounded-card px-4 py-3 flex items-center justify-between gap-3"
+                      className="px-4 py-3 flex items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className={`font-display text-xl tabular-nums ${
-                            o.status === 'cancelled' ? 'line-through text-mirchi' : ''
+                          className={`font-display text-base font-bold tabular-nums ${
+                            o.status === 'cancelled' ? 'line-through text-danger' : 'text-text-primary'
                           }`}
                         >
                           #{o.tokenNumber}
                         </span>
-                        <span className="text-sm text-muted truncate">
+                        <span className="text-xs font-mono text-text-secondary truncate">
                           {formatClockTime(o.createdAt)}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-bold tabular-nums">{formatRupees(o.total)}</span>
+                        <span className="font-bold text-sm tabular-nums text-text-primary">
+                          {formatRupees(o.total)}
+                        </span>
                         <Badge tone={o.status}>{t(`status.${o.status}`)}</Badge>
                       </div>
                     </div>
@@ -386,7 +423,7 @@ export default function OrdersBoardPage() {
         onClose={() => setCancelTarget(null)}
         title={cancelTarget ? t('vendor.cancelConfirm', { token: cancelTarget.tokenNumber }) : ''}
       >
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <Button
             variant="danger"
             fullWidth

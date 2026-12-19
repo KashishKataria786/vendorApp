@@ -1,31 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { Check, CheckCircle2, Clock, Flame, PackageCheck, Radio, Smartphone, XCircle } from 'lucide-react';
+import {
+  ArrowLeft,
+  Bell,
+  Check,
+  CheckCircle2,
+  Flame,
+  Radio,
+  Smartphone,
+  XCircle,
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
+import { applyCustomTheme } from '../../lib/themes.js';
 import { createPublicSocket } from '../../lib/socket.js';
 import { buildUpiLink } from '../../lib/upi.js';
+import { loadRecentOrders } from '../../store/cartStore.js';
 import { useT } from '../../i18n/index.js';
 import { TokenTicket } from '../../components/TokenTicket.jsx';
-import { LangToggle } from '../../components/LangToggle.jsx';
+import { ShutterHeader } from '../../components/ShutterHeader.jsx';
+import { CustomerSidepanel } from '../../components/CustomerSidepanel.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
+import { Button } from '../../components/ui/Button.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
 
 const STEPS = [
-  { key: 'new', icon: Clock },
+  { key: 'new', icon: Bell },
   { key: 'preparing', icon: Flame },
   { key: 'ready', icon: CheckCircle2 },
-  { key: 'done', icon: PackageCheck },
+  { key: 'done', icon: Check },
 ];
 
 const STEP_INDEX = { new: 0, preparing: 1, ready: 2, done: 3 };
 
 export default function TrackOrderPage() {
   const { publicId } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [connected, setConnected] = useState(false);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const vibratedRef = useRef(false);
 
   const { data, isLoading, error, refetch } = useQuery({
@@ -36,6 +51,12 @@ export default function TrackOrderPage() {
 
   const order = data?.order;
   const { t } = useT(order?.language);
+
+  useEffect(() => {
+    if (order) {
+      applyCustomTheme(order);
+    }
+  }, [order]);
 
   useEffect(() => {
     if (!publicId) return;
@@ -82,148 +103,212 @@ export default function TrackOrderPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-dvh bg-chalk p-4 max-w-md mx-auto space-y-4">
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-56 w-full" />
-        <Skeleton className="h-32 w-full" />
+      <div className="min-h-dvh bg-background p-4 max-w-4xl mx-auto space-y-4">
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-64 w-full" />
       </div>
     );
   }
 
   if (error || !order) {
     return (
-      <div className="min-h-dvh bg-chalk flex items-center justify-center p-4">
-        <div className="bg-paper border-2 border-ink rounded-card p-6 max-w-md w-full text-center">
-          <p className="text-lg font-bold">{error?.message || 'Order not found.'}</p>
+      <div className="min-h-dvh bg-background flex items-center justify-center p-4">
+        <div className="bg-surface border border-border-strong rounded-card p-6 max-w-md w-full text-center space-y-3">
+          <p className="text-lg font-bold text-text-primary">{error?.message || 'Order not found.'}</p>
+          <Link to="/" className="inline-block">
+            <Button variant="secondary">Back to Stall Directory</Button>
+          </Link>
         </div>
       </div>
     );
   }
 
   const currentStep = STEP_INDEX[order.status] ?? -1;
+  const recentOrders = order.slug ? loadRecentOrders(order.slug) : [];
   const showUpiBtn =
     order.paymentMethod === 'upi' &&
     order.paymentStatus === 'unpaid' &&
     Boolean(order.upiId) &&
     !['done', 'cancelled'].includes(order.status);
 
+  const vendorStub = {
+    stallName: order.stallName,
+    slug: order.slug,
+    isOpen: true,
+    language: order.language,
+    logoType: order.logoType,
+    logoIcon: order.logoIcon,
+    logoText: order.logoText,
+    logoUrl: order.logoUrl,
+  };
+
   return (
-    <div className="min-h-dvh bg-chalk pb-10">
-      <header className="shutter-bg shutter-surface border-b-2 border-ink px-4 py-3 text-white">
-        <div className="max-w-md mx-auto flex items-center justify-between gap-2">
-          <Link to={order.slug ? `/v/${order.slug}` : '#'} className="font-display text-2xl text-signboard truncate">
-            {order.stallName}
-          </Link>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1 text-xs font-bold">
-              <Radio className={`w-3.5 h-3.5 ${connected ? 'text-signboard' : 'text-white/60'}`} />
-              <span>{connected ? t('order.live') : t('order.reconnecting')}</span>
-            </span>
-            <LangToggle vendorLang={order.language} onBlue />
-          </div>
-        </div>
-      </header>
+    <div className="min-h-dvh bg-background flex flex-col">
+      <ShutterHeader
+        stallName={order.stallName}
+        isOpen={true}
+        vendorLang={order.language}
+        logoType={order.logoType}
+        logoIcon={order.logoIcon}
+        logoText={order.logoText}
+        logoUrl={order.logoUrl}
+        onOpenNav={() => setMobilePanelOpen(true)}
+        rightSlot={
+          <span
+            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-pill border text-[11px] font-bold uppercase tracking-wider ${
+              connected
+                ? 'bg-success-soft text-success border-success/40'
+                : 'bg-warning-soft text-warning border-warning/40'
+            }`}
+          >
+            <Radio className="w-3 h-3" aria-hidden="true" />
+            <span>{connected ? t('order.live') : t('order.reconnecting')}</span>
+          </span>
+        }
+      />
 
-      <main className="max-w-md mx-auto p-4 space-y-5">
-        <div aria-live="polite" className="sr-only">
-          {t(`status.${order.status}`)}
-        </div>
-
-        <TokenTicket
-          stallName={order.stallName}
-          tokenNumber={order.tokenNumber}
-          status={order.status}
-          vendorLang={order.language}
+      <div className="flex-1 max-w-content w-full mx-auto flex">
+        <CustomerSidepanel
+          vendor={vendorStub}
+          activeView="orders"
+          onSelectView={(view) => {
+            if (view === 'menu' && order.slug) {
+              navigate(`/v/${order.slug}`);
+            }
+          }}
+          recentOrdersCount={recentOrders.length}
+          mobileOpen={mobilePanelOpen}
+          onCloseMobile={() => setMobilePanelOpen(false)}
         />
 
-        {order.status === 'cancelled' ? (
-          <div className="bg-mirchi-soft text-mirchi border border-mirchi/30 rounded-card p-4 flex items-center gap-3 font-bold">
-            <XCircle className="w-5 h-5 shrink-0" />
-            <span>{t('status.cancelled')}</span>
-          </div>
-        ) : (
-          <div className="bg-paper border border-line rounded-card p-4">
-            <div className="grid grid-cols-4 gap-1 text-center">
-              {STEPS.map((step, idx) => {
-                const Icon = step.icon;
-                const reached = idx <= currentStep;
-                const active = idx === currentStep;
-                return (
-                  <div key={step.key} className="flex flex-col items-center gap-1.5">
-                    <motion.div
-                      animate={active ? { scale: [1, 1.15, 1] } : { scale: 1 }}
-                      transition={{ duration: 0.3 }}
-                      className={`w-9 h-9 rounded-pill border-2 flex items-center justify-center ${
-                        reached
-                          ? 'bg-pudina text-white border-ink'
-                          : 'bg-chalk text-muted border-line'
-                      }`}
-                    >
-                      {reached && idx < currentStep ? (
-                        <Check className="w-4 h-4" />
-                      ) : (
-                        <Icon className="w-4 h-4" />
-                      )}
-                    </motion.div>
-                    <span
-                      className={`text-xs leading-tight font-semibold ${
-                        reached ? 'text-ink' : 'text-muted'
-                      }`}
-                    >
-                      {t(`status.${step.key}`)}
+        <main className="flex-1 p-4 sm:p-6">
+          <div className="max-w-4xl mx-auto space-y-5">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-divider">
+              <Link
+                to={order.slug ? `/v/${order.slug}` : '/'}
+                className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-text-secondary hover:text-text-primary"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Back to Menu</span>
+              </Link>
+              <span className="text-xs font-mono text-text-muted">ID: {order.publicId}</span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+              {/* Left: Token + Stepper */}
+              <div className="md:col-span-6 space-y-4">
+                <div aria-live="polite">
+                  <TokenTicket
+                    stallName={order.stallName}
+                    tokenNumber={order.tokenNumber}
+                    status={order.status}
+                    vendorLang={order.language}
+                  />
+                </div>
+
+                {order.status === 'cancelled' ? (
+                  <div className="bg-danger-soft border border-danger rounded-card p-4 flex items-center gap-3 text-danger">
+                    <XCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+                    <p className="font-bold text-sm">{t('status.cancelled')}</p>
+                  </div>
+                ) : (
+                  <div className="bg-surface border border-border rounded-card p-4">
+                    <div className="grid grid-cols-4 gap-2">
+                      {STEPS.map((step, index) => {
+                        const reached = index <= currentStep;
+                        const active = index === currentStep;
+                        const Icon = step.icon;
+                        return (
+                          <div key={step.key} className="flex flex-col items-center text-center gap-1.5">
+                            <motion.div
+                              animate={active ? { scale: [1, 1.08, 1] } : { scale: 1 }}
+                              transition={{ duration: 0.2 }}
+                              className={`w-9 h-9 rounded-md flex items-center justify-center border ${
+                                reached
+                                  ? 'bg-brand-strong border-border-strong text-text-on-brand'
+                                  : 'bg-surface-secondary border-border text-text-muted'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" aria-hidden="true" />
+                            </motion.div>
+                            <span
+                              className={`text-[11px] leading-tight font-semibold ${
+                                reached ? 'text-text-primary' : 'text-text-muted'
+                              }`}
+                            >
+                              {t(`status.${step.key}`)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Items + Payment */}
+              <div className="md:col-span-6 space-y-4">
+                <section className="bg-surface border border-border rounded-card p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-divider pb-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                      Order Summary
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Badge tone="neutral">
+                        {order.paymentMethod === 'upi' ? 'UPI' : 'Cash'}
+                      </Badge>
+                      <Badge tone={order.paymentStatus === 'paid' ? 'paid' : 'unpaid'}>
+                        {order.paymentStatus === 'paid' ? t('pay.paid') : t('pay.unpaid')}
+                      </Badge>
+                    </div>
+                  </div>
+
+                  <ul className="divide-y divide-divider text-sm">
+                    {order.items.map((item, idx) => (
+                      <li key={`${item.menuItemId}-${idx}`} className="py-2 flex justify-between gap-2">
+                        <span className="font-medium text-text-primary">
+                          <span className="font-bold tabular-nums text-brand-strong">{item.qty}×</span>{' '}
+                          {item.name}
+                        </span>
+                        <span className="font-semibold tabular-nums text-text-secondary">
+                          {formatRupees(item.price * item.qty)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="pt-2.5 border-t border-border flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                      {t('cart.total')}
+                    </span>
+                    <span className="font-display text-xl font-extrabold tabular-nums text-text-primary">
+                      {formatRupees(order.total)}
                     </span>
                   </div>
-                );
-              })}
+                </section>
+
+                {showUpiBtn && (
+                  <div className="bg-surface border border-border-strong rounded-card p-4 space-y-2.5 text-center">
+                    <a
+                      href={buildUpiLink({
+                        upiId: order.upiId,
+                        stallName: order.stallName,
+                        total: order.total,
+                        tokenNumber: order.tokenNumber,
+                      })}
+                      className="w-full min-h-[48px] px-4 rounded-md border border-transparent bg-brand text-text-on-brand font-bold text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:opacity-95"
+                    >
+                      <Smartphone className="w-4 h-4" aria-hidden="true" />
+                      <span>{t('pay.upiBtn', { amount: order.total })}</span>
+                    </a>
+                    <p className="text-xs font-medium text-text-secondary">{t('pay.upiNote')}</p>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        )}
-
-        <section className="bg-paper border border-line rounded-card p-4 space-y-3">
-          <div className="space-y-2">
-            {order.items.map((item, idx) => (
-              <div key={`${item.menuItemId}-${idx}`} className="flex justify-between gap-2 text-base font-semibold">
-                <span>
-                  {item.qty} x {item.name}
-                </span>
-                <span className="tabular-nums">{formatRupees(item.price * item.qty)}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="border-t border-line pt-3 flex items-center justify-between text-lg font-bold">
-            <span>{t('cart.total')}</span>
-            <span className="tabular-nums">{formatRupees(order.total)}</span>
-          </div>
-
-          <div className="flex items-center justify-between pt-1">
-            <Badge tone="neutral">
-              {order.paymentMethod === 'upi' ? t('pay.upi') : t('pay.cash')}
-            </Badge>
-            <Badge tone={order.paymentStatus === 'paid' ? 'paid' : 'unpaid'}>
-              {order.paymentStatus === 'paid' ? t('pay.paid') : t('pay.unpaid')}
-            </Badge>
-          </div>
-        </section>
-
-        {showUpiBtn && (
-          <div className="space-y-2">
-            <a
-              href={buildUpiLink({
-                upiId: order.upiId,
-                stallName: order.stallName,
-                amount: order.total,
-                tokenNumber: order.tokenNumber,
-              })}
-              className="w-full min-h-[56px] px-5 rounded-btn bg-shutter text-white border-2 border-ink shadow-hard active:translate-x-[2px] active:translate-y-[2px] active:shadow-hard-pressed flex items-center justify-center gap-2 text-lg font-bold"
-            >
-              <Smartphone className="w-5 h-5" />
-              <span>{t('pay.upiBtn', { amount: order.total })}</span>
-            </a>
-            <p className="text-sm text-muted text-center">{t('pay.upiNote')}</p>
-          </div>
-        )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

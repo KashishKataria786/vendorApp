@@ -1,7 +1,9 @@
 import { create } from 'zustand';
+import { applyCustomTheme, DEFAULT_CUSTOM_THEME } from '../lib/themes.js';
 
 const LANG_KEY = 'nukkad.lang';
 const THEME_KEY = 'nukkad.theme';
+const CUSTOM_THEME_KEY = 'nukkad.customTheme';
 
 function loadString(key) {
   try {
@@ -11,9 +13,20 @@ function loadString(key) {
   }
 }
 
-export const usePrefsStore = create((set) => ({
+function loadCustomTheme() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_THEME_KEY);
+    if (!raw) return DEFAULT_CUSTOM_THEME;
+    return { ...DEFAULT_CUSTOM_THEME, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_CUSTOM_THEME;
+  }
+}
+
+export const usePrefsStore = create((set, get) => ({
   language: loadString(LANG_KEY),
   theme: loadString(THEME_KEY) || 'day',
+  customTheme: loadCustomTheme(),
   setLanguage: (language) => {
     try {
       if (language) localStorage.setItem(LANG_KEY, language);
@@ -35,7 +48,18 @@ export const usePrefsStore = create((set) => ({
       } else {
         document.documentElement.removeAttribute('data-theme');
       }
+      applyCustomTheme(get().customTheme);
     }
     set({ theme });
+  },
+  setCustomTheme: (customTheme) => {
+    const merged = { ...DEFAULT_CUSTOM_THEME, ...customTheme };
+    try {
+      localStorage.setItem(CUSTOM_THEME_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    applyCustomTheme(merged);
+    set({ customTheme: merged });
   },
 }));

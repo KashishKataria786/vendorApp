@@ -11,8 +11,8 @@ export default defineConfig({
       manifest: {
         name: BRAND.name,
         short_name: BRAND.shortName,
-        theme_color: '#1D3FBB',
-        background_color: '#F2F4FA',
+        theme_color: '#FC8019',
+        background_color: '#FFF9F3',
         display: 'standalone',
         start_url: '/dashboard',
         icons: [

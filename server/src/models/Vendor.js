@@ -16,8 +16,34 @@ const vendorSchema = new mongoose.Schema({
     default: '',
     trim: true,
   },
+  tagline: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 80,
+  },
   isOpen: { type: Boolean, default: true },
   language: { type: String, enum: ['en', 'hi'], default: 'hi' },
+
+  // Custom theme & customer panel design
+  themePrimary: { type: String, default: '#FC8019', trim: true, maxlength: 7 },
+  themeSurface: { type: String, default: '#FFF9F3', trim: true, maxlength: 7 },
+  themeInk: { type: String, default: '#1C1917', trim: true, maxlength: 7 },
+  themeSidebar: { type: String, default: '#181615', trim: true, maxlength: 7 },
+  customerLayout: { type: String, enum: ['grid', 'list'], default: 'grid' },
+  cardRadius: { type: String, enum: ['sharp', 'soft', 'pill'], default: 'soft' },
+  heroBannerUrl: { type: String, default: '', trim: true, maxlength: 500 },
+
+  // Main logo
+  logoType: {
+    type: String,
+    enum: ['monogram', 'icon', 'url'],
+    default: 'monogram',
+  },
+  logoIcon: { type: String, default: 'store', trim: true, maxlength: 24 },
+  logoText: { type: String, default: '', trim: true, maxlength: 3 },
+  logoUrl: { type: String, default: '', trim: true, maxlength: 500 },
+
   createdAt: { type: Date, default: Date.now },
 });
 
@@ -29,8 +55,20 @@ vendorSchema.methods.toPublicProfile = function toPublicProfile() {
     phone: this.phone,
     slug: this.slug,
     upiId: this.upiId || '',
+    tagline: this.tagline || '',
     isOpen: this.isOpen,
     language: this.language,
+    themePrimary: this.themePrimary || '#FC8019',
+    themeSurface: this.themeSurface || '#FFF9F3',
+    themeInk: this.themeInk || '#1C1917',
+    themeSidebar: this.themeSidebar || '#181615',
+    customerLayout: this.customerLayout || 'grid',
+    cardRadius: this.cardRadius || 'soft',
+    heroBannerUrl: this.heroBannerUrl || '',
+    logoType: this.logoType || 'monogram',
+    logoIcon: this.logoIcon || 'store',
+    logoText: this.logoText || '',
+    logoUrl: this.logoUrl || '',
     createdAt: this.createdAt,
   };
 };

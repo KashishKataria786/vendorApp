@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from './store/authStore.js';
 import { Skeleton } from './components/ui/Skeleton.jsx';
+import LandingPage from './pages/LandingPage.jsx';
 import MenuPage from './pages/customer/MenuPage.jsx';
 import TrackOrderPage from './pages/customer/TrackOrderPage.jsx';
 
@@ -30,14 +31,6 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
-function Placeholder({ title }) {
-  return (
-    <div className="bg-paper border border-line rounded-card p-6">
-      <h2 className="text-xl font-bold">{title}</h2>
-    </div>
-  );
-}
-
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -51,6 +44,7 @@ export default function App() {
           }
         >
           <Routes>
+            <Route path="/" element={<LandingPage />} />
             <Route path="/v/:slug" element={<MenuPage />} />
             <Route path="/order/:publicId" element={<TrackOrderPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -69,8 +63,7 @@ export default function App() {
               <Route path="history" element={<HistoryPage />} />
               <Route path="qr" element={<QrPosterPage />} />
             </Route>
-            <Route path="/" element={<Navigate to="/login" replace />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </BrowserRouter>

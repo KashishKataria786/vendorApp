@@ -1,18 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
+import { resetCustomTheme } from '../../lib/themes.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { usePrefsStore } from '../../store/prefsStore.js';
 import { BRAND } from '../../config/brand.js';
 import { useT } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { LangToggle } from '../../components/LangToggle.jsx';
+import { BrandMark } from '../../components/BrandMark.jsx';
 
 export default function LoginPage() {
   const { t } = useT();
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
-  const setLanguage = usePrefsStore((s) => s.setLanguage);
+  const { setLanguage, setCustomTheme } = usePrefsStore();
+
+  useEffect(() => {
+    resetCustomTheme();
+  }, []);
 
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -29,8 +36,16 @@ export default function LoginPage() {
         body: { phone: phone.trim(), password },
       });
       setAuth(data.token, data.vendor);
-      if (data.vendor?.language) {
-        setLanguage(data.vendor.language);
+      if (data.vendor?.language) setLanguage(data.vendor.language);
+      if (data.vendor) {
+        setCustomTheme({
+          themePrimary: data.vendor.themePrimary,
+          themeSurface: data.vendor.themeSurface,
+          themeInk: data.vendor.themeInk,
+          themeSidebar: data.vendor.themeSidebar,
+          customerLayout: data.vendor.customerLayout,
+          cardRadius: data.vendor.cardRadius,
+        });
       }
       navigate('/dashboard', { replace: true });
     } catch (err) {
@@ -41,27 +56,46 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-dvh flex flex-col bg-chalk">
-      <header className="shutter-bg shutter-surface border-b-2 border-ink px-4 py-4">
-        <div className="max-w-md mx-auto flex items-center justify-between">
-          <span className="font-display text-2xl text-signboard">{BRAND.partnerName}</span>
-          <LangToggle onBlue />
+    <div className="min-h-dvh flex flex-col bg-background">
+      <header className="bg-surface border-b border-border px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Link
+            to="/"
+            className="w-9 h-9 rounded-md border border-border bg-surface-secondary inline-flex items-center justify-center text-text-secondary hover:text-text-primary"
+            aria-label="Back to home"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <Link to="/" className="flex items-center gap-2.5">
+            <BrandMark stallName={BRAND.name} logoType="icon" logoIcon="store" size="sm" />
+            <span className="font-display text-lg font-bold text-text-primary">
+              {BRAND.partnerName}
+            </span>
+          </Link>
         </div>
+        <LangToggle />
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-paper border-2 border-ink rounded-card p-6">
-          <h1 className="font-display text-[26px] leading-[32px] mb-5">{t('auth.loginTitle')}</h1>
+        <div className="w-full max-w-md bg-surface border border-border-strong rounded-card p-6 space-y-5">
+          <div className="border-b border-divider pb-3">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-brand-strong">
+              Vendor Console
+            </p>
+            <h1 className="font-display text-2xl font-extrabold text-text-primary mt-1">
+              {t('auth.loginTitle')}
+            </h1>
+          </div>
 
           {error && (
-            <div role="alert" className="mb-4 p-3 rounded-btn bg-mirchi-soft text-mirchi border border-mirchi/30 text-sm font-semibold">
+            <div role="alert" className="p-3 rounded-md bg-danger-soft text-danger border border-danger text-xs font-semibold">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="login-phone" className="block text-sm font-semibold mb-1">
+              <label htmlFor="login-phone" className="block text-xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
                 {t('auth.phone')}
               </label>
               <input
@@ -73,12 +107,12 @@ export default function LoginPage() {
                 placeholder="9999999999"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full min-h-[48px] px-3 rounded-btn border-2 border-line bg-paper text-ink focus:border-shutter outline-none"
+                className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="login-password" className="block text-sm font-semibold mb-1">
+              <label htmlFor="login-password" className="block text-xs font-bold uppercase tracking-wider text-text-secondary mb-1.5">
                 {t('auth.password')}
               </label>
               <input
@@ -88,7 +122,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full min-h-[48px] px-3 rounded-btn border-2 border-line bg-paper text-ink focus:border-shutter outline-none"
+                className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
               />
             </div>
 
@@ -97,9 +131,9 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-5 text-sm text-muted text-center">
+          <p className="text-xs text-text-secondary text-center pt-2 border-t border-divider">
             {t('auth.noAccount')}{' '}
-            <Link to="/register" className="font-bold text-shutter-strong underline">
+            <Link to="/register" className="font-bold text-brand-strong hover:underline">
               {t('auth.goRegister')}
             </Link>
           </p>

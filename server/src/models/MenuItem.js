@@ -6,6 +6,7 @@ const menuItemSchema = new mongoose.Schema({
   price: { type: Number, required: true, min: 1, max: 9999 },
   category: { type: String, default: 'Menu', trim: true, maxlength: 20 },
   emoji: { type: String, default: '🍽️', trim: true, maxlength: 8 },
+  imageUrl: { type: String, default: '', trim: true, maxlength: 500 },
   isAvailable: { type: Boolean, default: true },
   sortOrder: { type: Number, default: 0 },
   createdAt: { type: Date, default: Date.now },

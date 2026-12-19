@@ -2,20 +2,19 @@ import { forwardRef } from 'react';
 
 const variants = {
   primary:
-    'bg-shutter text-white border-2 border-ink shadow-hard active:translate-x-[2px] active:translate-y-[2px] active:shadow-hard-pressed disabled:opacity-50 disabled:active:translate-x-0 disabled:active:translate-y-0',
-  signboard:
-    'bg-signboard text-ink border-2 border-ink shadow-hard active:translate-x-[2px] active:translate-y-[2px] active:shadow-hard-pressed disabled:opacity-50',
+    'bg-brand text-text-on-brand border border-transparent shadow-card hover:bg-brand-strong active:scale-[0.99] disabled:opacity-50 disabled:active:scale-100',
   secondary:
-    'bg-paper text-ink border-2 border-ink active:bg-chalk disabled:opacity-50',
+    'bg-surface text-text-primary border border-border hover:border-border-strong/50 hover:bg-surface-secondary active:scale-[0.99] disabled:opacity-50',
   danger:
-    'bg-mirchi text-white border-2 border-ink shadow-hard active:translate-x-[2px] active:translate-y-[2px] active:shadow-hard-pressed disabled:opacity-50',
+    'bg-danger text-white border border-transparent shadow-card hover:opacity-95 active:scale-[0.99] disabled:opacity-50',
   ghost:
-    'bg-transparent text-ink border border-transparent hover:bg-shutter-soft disabled:opacity-50',
+    'bg-transparent text-brand-strong border border-transparent hover:bg-brand-soft disabled:opacity-50',
 };
 
 const sizes = {
-  md: 'min-h-[48px] px-4 text-base',
-  lg: 'min-h-[56px] px-5 text-lg',
+  sm: 'min-h-[38px] px-3.5 text-xs',
+  md: 'min-h-[44px] px-4 text-sm',
+  lg: 'min-h-[52px] px-5 text-base',
 };
 
 export const Button = forwardRef(function Button(
@@ -26,7 +25,7 @@ export const Button = forwardRef(function Button(
     <button
       ref={ref}
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-btn font-semibold transition-transform select-none cursor-pointer disabled:cursor-not-allowed ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md font-bold transition-all duration-150 select-none cursor-pointer disabled:cursor-not-allowed ${variants[variant] || variants.primary} ${sizes[size] || sizes.md} ${fullWidth ? 'w-full' : ''} ${className}`}
       {...props}
     >
       {children}

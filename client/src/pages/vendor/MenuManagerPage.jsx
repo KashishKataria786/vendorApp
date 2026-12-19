@@ -11,6 +11,7 @@ import { Sheet } from '../../components/ui/Sheet.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
+import { ImageUploadField } from '../../components/ImageUploadField.jsx';
 
 const QUICK_ITEMS = [
   { name: 'Masala chai', price: 15, category: 'Chai', emoji: '☕' },
@@ -27,6 +28,7 @@ const EMPTY_FORM = {
   price: '',
   category: 'Menu',
   emoji: '☕',
+  imageUrl: '',
   isAvailable: true,
 };
 
@@ -84,33 +86,30 @@ export default function MenuManagerPage() {
 
   const saveMutation = useMutation({
     mutationFn: (payload) => {
+      const body = {
+        name: payload.name,
+        price: payload.price,
+        category: payload.category,
+        emoji: payload.emoji,
+        imageUrl: payload.imageUrl || '',
+        isAvailable: payload.isAvailable,
+      };
       if (payload.id) {
         return apiFetch(`/api/menu/${payload.id}`, {
           method: 'PATCH',
           auth: true,
-          body: {
-            name: payload.name,
-            price: payload.price,
-            category: payload.category,
-            emoji: payload.emoji,
-            isAvailable: payload.isAvailable,
-          },
+          body,
         });
       }
       return apiFetch('/api/menu', {
         method: 'POST',
         auth: true,
-        body: {
-          name: payload.name,
-          price: payload.price,
-          category: payload.category,
-          emoji: payload.emoji,
-          isAvailable: payload.isAvailable,
-        },
+        body,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vendor-menu'] });
+      queryClient.invalidateQueries({ queryKey: ['public-vendor', vendor?.slug] });
       setSheetOpen(false);
     },
     onError: (err) => {
@@ -126,6 +125,7 @@ export default function MenuManagerPage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['vendor-menu'] });
+      queryClient.invalidateQueries({ queryKey: ['public-vendor', vendor?.slug] });
       setSheetOpen(false);
     },
     onError: (err) => {
@@ -143,6 +143,7 @@ export default function MenuManagerPage() {
             price: String(prefill.price),
             category: prefill.category,
             emoji: prefill.emoji,
+            imageUrl: prefill.imageUrl || '',
             isAvailable: true,
           }
         : EMPTY_FORM
@@ -158,6 +159,7 @@ export default function MenuManagerPage() {
       price: String(item.price),
       category: item.category || 'Menu',
       emoji: item.emoji || '🍽️',
+      imageUrl: item.imageUrl || '',
       isAvailable: item.isAvailable,
     });
     setSheetOpen(true);
@@ -177,16 +179,24 @@ export default function MenuManagerPage() {
       price: priceNum,
       category: form.category.trim() || 'Menu',
       emoji: form.emoji.trim() || '🍽️',
+      imageUrl: form.imageUrl.trim(),
       isAvailable: form.isAvailable,
     });
   }
 
   return (
-    <div className="space-y-5 pb-20">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-[28px] leading-[34px]">{t('menuMgr.title')}</h1>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-divider">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold text-text-primary">
+            {t('menuMgr.title')}
+          </h1>
+          <p className="text-xs font-medium text-text-secondary">
+            {items.length} items across {grouped.length} categories • Tap any item to add a photo
+          </p>
+        </div>
         <Button onClick={() => openNew()}>
-          <Plus className="w-5 h-5" />
+          <Plus className="w-4 h-4" />
           <span>{t('menuMgr.addItem')}</span>
         </Button>
       </div>
@@ -204,24 +214,24 @@ export default function MenuManagerPage() {
             message={t('empty.menu')}
             action={
               <Button onClick={() => openNew()}>
-                <Plus className="w-5 h-5" />
+                <Plus className="w-4 h-4" />
                 <span>{t('menuMgr.addItem')}</span>
               </Button>
             }
           />
-          <div className="bg-paper border border-line rounded-card p-4">
-            <p className="text-sm font-bold mb-2">{t('menuMgr.quickAdd')}</p>
+          <div className="bg-surface border border-border rounded-card shadow-card p-4">
+            <p className="text-xs font-bold text-text-muted mb-2.5">{t('menuMgr.quickAdd')}</p>
             <div className="flex flex-wrap gap-2">
               {QUICK_ITEMS.map((qi) => (
                 <button
                   key={qi.name}
                   type="button"
                   onClick={() => openNew(qi)}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-pill border border-ink bg-chalk text-sm font-semibold hover:bg-shutter-soft cursor-pointer"
+                  className="inline-flex items-center gap-2 min-h-[40px] px-3 rounded-pill border border-border bg-surface-secondary text-xs font-bold text-text-primary hover:border-brand cursor-pointer"
                 >
                   <span>{qi.emoji}</span>
                   <span>{qi.name}</span>
-                  <span className="text-muted">{formatRupees(qi.price)}</span>
+                  <span className="text-text-secondary tabular-nums">{formatRupees(qi.price)}</span>
                 </button>
               ))}
             </div>
@@ -230,13 +240,18 @@ export default function MenuManagerPage() {
       ) : (
         <div className="space-y-6">
           {grouped.map(([category, catItems]) => (
-            <section key={category} className="space-y-2">
-              <h2 className="text-lg font-bold text-ink px-1">{category}</h2>
-              <div className="space-y-2">
+            <section key={category} className="space-y-2.5">
+              <div className="flex items-center justify-between border-b border-border pb-1.5">
+                <h2 className="font-display text-base font-bold text-text-primary">{category}</h2>
+                <span className="text-xs font-mono text-text-muted">{catItems.length}</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {catItems.map((item) => (
                   <div
                     key={item._id}
-                    className="bg-paper border border-line rounded-card p-3 flex items-center justify-between gap-3"
+                    className={`bg-surface border border-border rounded-card shadow-card p-3.5 flex items-center justify-between gap-3 ${
+                      !item.isAvailable ? 'opacity-60 bg-surface-done' : ''
+                    }`}
                   >
                     <button
                       type="button"
@@ -244,16 +259,28 @@ export default function MenuManagerPage() {
                       className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                     >
                       <span
-                        className="w-12 h-12 rounded-pill bg-shutter-soft flex items-center justify-center text-2xl shrink-0"
+                        className="w-14 h-14 rounded-md bg-brand-tint border border-border flex items-center justify-center text-2xl shrink-0 overflow-hidden"
                         aria-hidden="true"
                       >
-                        {item.emoji}
+                        {item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          item.emoji
+                        )}
                       </span>
                       <div className="min-w-0">
-                        <p className={`font-bold text-base truncate ${!item.isAvailable ? 'text-muted line-through' : ''}`}>
+                        <p
+                          className={`font-semibold text-sm text-text-primary truncate ${
+                            !item.isAvailable ? 'line-through text-text-muted' : ''
+                          }`}
+                        >
                           {item.name}
                         </p>
-                        <p className="text-sm font-semibold text-muted tabular-nums">
+                        <p className="text-sm font-bold text-text-secondary tabular-nums">
                           {formatRupees(item.price)}
                         </p>
                       </div>
@@ -261,7 +288,9 @@ export default function MenuManagerPage() {
 
                     <Switch
                       checked={item.isAvailable}
-                      onChange={(checked) => toggleMutation.mutate({ id: item._id, isAvailable: checked })}
+                      onChange={(checked) =>
+                        toggleMutation.mutate({ id: item._id, isAvailable: checked })
+                      }
                       label={t('menuMgr.available')}
                     />
                   </div>
@@ -279,13 +308,21 @@ export default function MenuManagerPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
-            <div role="alert" className="p-3 rounded-btn bg-mirchi-soft text-mirchi text-sm font-semibold">
+            <div role="alert" className="p-3 rounded-md bg-danger-soft text-danger border border-danger/30 text-xs font-semibold">
               {formError}
             </div>
           )}
 
+          <ImageUploadField
+            label="Dish Photo (Cloudinary)"
+            value={form.imageUrl}
+            onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+            folder="items"
+            aspect="square"
+          />
+
           <div>
-            <label htmlFor="item-name" className="block text-sm font-semibold mb-1">
+            <label htmlFor="item-name" className="block text-xs font-bold text-text-secondary mb-1.5">
               {t('menuMgr.name')}
             </label>
             <input
@@ -295,13 +332,13 @@ export default function MenuManagerPage() {
               maxLength={40}
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              className="w-full min-h-[48px] px-3 rounded-btn border-2 border-line bg-paper text-ink focus:border-shutter outline-none"
+              className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="item-price" className="block text-sm font-semibold mb-1">
+              <label htmlFor="item-price" className="block text-xs font-bold text-text-secondary mb-1.5">
                 {t('menuMgr.price')}
               </label>
               <input
@@ -313,12 +350,12 @@ export default function MenuManagerPage() {
                 max={9999}
                 value={form.price}
                 onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                className="w-full min-h-[48px] px-3 rounded-btn border-2 border-line bg-paper text-ink focus:border-shutter outline-none"
+                className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="item-category" className="block text-sm font-semibold mb-1">
+              <label htmlFor="item-category" className="block text-xs font-bold text-text-secondary mb-1.5">
                 {t('menuMgr.category')}
               </label>
               <input
@@ -327,21 +364,25 @@ export default function MenuManagerPage() {
                 maxLength={20}
                 value={form.category}
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                className="w-full min-h-[48px] px-3 rounded-btn border-2 border-line bg-paper text-ink focus:border-shutter outline-none"
+                className="w-full min-h-[44px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
               />
             </div>
           </div>
 
           <div>
-            <span className="block text-sm font-semibold mb-1.5">{t('menuMgr.emoji')}</span>
-            <div className="flex flex-wrap gap-2">
+            <span className="block text-xs font-bold text-text-secondary mb-1.5">
+              Fallback {t('menuMgr.emoji')}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
               {EMOJI_CHOICES.map((em) => (
                 <button
                   key={em}
                   type="button"
                   onClick={() => setForm((f) => ({ ...f, emoji: em }))}
-                  className={`w-11 h-11 rounded-pill text-xl inline-flex items-center justify-center border-2 cursor-pointer ${
-                    form.emoji === em ? 'bg-signboard border-ink' : 'bg-chalk border-line'
+                  className={`w-10 h-10 rounded-md text-lg inline-flex items-center justify-center border cursor-pointer transition-colors ${
+                    form.emoji === em
+                      ? 'bg-brand-soft border-brand'
+                      : 'bg-surface-secondary border-border hover:border-brand/40'
                   }`}
                 >
                   {em}
@@ -350,7 +391,7 @@ export default function MenuManagerPage() {
             </div>
           </div>
 
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-2.5 pt-2">
             {form.id && (
               <Button
                 variant="danger"
@@ -358,7 +399,7 @@ export default function MenuManagerPage() {
                 disabled={deleteMutation.isPending}
                 aria-label={t('menuMgr.delete')}
               >
-                <Trash2 className="w-5 h-5" />
+                <Trash2 className="w-4 h-4" />
               </Button>
             )}
             <Button type="submit" fullWidth size="lg" disabled={saveMutation.isPending}>
