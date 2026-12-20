@@ -7,9 +7,11 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  Clock,
   Flame,
   Radio,
   Smartphone,
+  Star,
   VolumeX,
   XCircle,
 } from 'lucide-react';
@@ -22,6 +24,7 @@ import {
   stopLoopingAlert,
   unlockAudio,
 } from '../../lib/sound.js';
+import { requestNotificationPermission, showSystemNotification } from '../../lib/notifications.js';
 import { buildUpiAppLink, buildUpiLink, UPI_APPS } from '../../lib/upi.js';
 import { loadRecentOrders } from '../../store/cartStore.js';
 import { usePrefsStore } from '../../store/prefsStore.js';
@@ -31,6 +34,7 @@ import { ShutterHeader } from '../../components/ShutterHeader.jsx';
 import { CustomerSidepanel } from '../../components/CustomerSidepanel.jsx';
 import { SoundPicker } from '../../components/SoundPicker.jsx';
 import { UpiAppLogo } from '../../components/UpiAppLogo.jsx';
+import { DishReviewsSheet } from '../../components/DishReviewsSheet.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { PageLoader } from '../../components/ui/Spinner.jsx';
@@ -52,6 +56,7 @@ export default function TrackOrderPage() {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [isRinging, setIsRinging] = useState(false);
+  const [reviewItem, setReviewItem] = useState(null);
   const soundEnabled = usePrefsStore((s) => s.customerSoundEnabled);
   const setSoundEnabled = usePrefsStore((s) => s.setCustomerSoundEnabled);
   const soundEffect = usePrefsStore((s) => s.customerSoundEffect);
@@ -162,6 +167,11 @@ export default function TrackOrderPage() {
     if (order?.status === 'ready' && !notifiedReadyRef.current) {
       notifiedReadyRef.current = true;
       setIsRinging(true);
+      showSystemNotification(`Token #${order.tokenNumber} is Ready!`, {
+        body: `Collect your order from ${order.stallName}.`,
+        tag: `order-ready-${order.publicId}`,
+        url: `/order/${order.publicId}`,
+      });
       if (soundEnabledRef.current) {
         startLoopingAlert(soundEffectRef.current, {
           title: `Token #${order.tokenNumber} Ready to Collect`,
@@ -191,9 +201,12 @@ export default function TrackOrderPage() {
       <div className="min-h-dvh bg-background flex items-center justify-center p-4">
         <div className="bg-surface border border-border-strong rounded-card p-6 max-w-md w-full text-center space-y-3">
           <p className="text-lg font-bold text-text-primary">{error?.message || 'Order not found.'}</p>
-          <Link to="/" className="inline-block">
-            <Button variant="secondary">Back to Stall Directory</Button>
-          </Link>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={() => refetch()}>Retry</Button>
+            <Link to="/">
+              <Button variant="secondary">Back to Stall Directory</Button>
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -239,6 +252,7 @@ export default function TrackOrderPage() {
                   stopCustomerAlert();
                 } else {
                   setSoundEnabled(true);
+                  requestNotificationPermission();
                   const ok = await unlockAudio();
                   if (ok) setAudioUnlocked(true);
                   if (order.status === 'ready') {
@@ -328,6 +342,22 @@ export default function TrackOrderPage() {
                     vendorLang={order.language}
                   />
                 </div>
+
+                {['new', 'preparing'].includes(order.status) && order.estimatedMinutes !== null && (
+                  <div className="bg-brand-soft border border-brand/35 rounded-card px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-brand-strong">
+                      <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="text-xs font-bold">
+                        {order.ordersAhead > 0
+                          ? `${order.ordersAhead} order${order.ordersAhead === 1 ? '' : 's'} ahead of you`
+                          : 'You are next in line!'}
+                      </span>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-pill bg-surface border border-brand/30 text-xs font-extrabold tabular-nums text-brand-strong shrink-0">
+                      ~{order.estimatedMinutes} min
+                    </span>
+                  </div>
+                )}
 
                 {order.status === 'cancelled' ? (
                   <div className="bg-danger-soft border border-danger rounded-card p-4 flex items-center gap-3 text-danger">
@@ -477,11 +507,57 @@ export default function TrackOrderPage() {
                     <span>Tap to play ready chime</span>
                   </button>
                 )}
+                {['ready', 'done'].includes(order.status) && order.items?.length > 0 && (
+                  <section className="bg-surface border border-border rounded-card p-4 space-y-3">
+                    <div className="flex items-center gap-2 border-b border-divider pb-2">
+                      <Star className="w-4 h-4 fill-[#F59E0B] text-[#D97706]" aria-hidden="true" />
+                      <h2 className="font-display text-xs font-bold uppercase tracking-wider text-text-primary">
+                        Rate your dishes
+                      </h2>
+                    </div>
+                    <ul className="space-y-2">
+                      {Array.from(
+                        new Map(order.items.map((it) => [it.menuItemId, it])).values()
+                      ).map((it) => (
+                        <li
+                          key={it.menuItemId}
+                          className="flex items-center justify-between gap-2 p-2.5 rounded-md border border-border bg-background"
+                        >
+                          <span className="text-xs font-bold text-text-primary truncate">
+                            {it.emoji} {it.name}
+                          </span>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() =>
+                              setReviewItem({
+                                _id: it.menuItemId,
+                                name: it.name,
+                                emoji: it.emoji,
+                              })
+                            }
+                          >
+                            <Star className="w-3.5 h-3.5 text-[#D97706]" />
+                            <span>Rate</span>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </div>
             </div>
           </div>
         </main>
       </div>
+
+      <DishReviewsSheet
+        open={Boolean(reviewItem)}
+        onClose={() => setReviewItem(null)}
+        item={reviewItem}
+        orderPublicId={order.publicId}
+        slug={order.slug}
+      />
     </div>
   );
 }

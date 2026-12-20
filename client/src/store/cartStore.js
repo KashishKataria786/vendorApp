@@ -145,12 +145,14 @@ export const useCartStore = create((set, get) => ({
     const current = get().slug === slug ? get().items : loadCartFromStorage(slug);
     const byId = new Map(menuItems.map((m) => [m._id, m]));
     const removedNames = [];
+    const priceChanges = [];
     const next = [];
 
     for (const line of current) {
       const fresh = byId.get(line.menuItemId);
+      const displayName = line.variantLabel ? `${line.name} (${line.variantLabel})` : line.name;
       if (!fresh || !fresh.isAvailable) {
-        removedNames.push(line.variantLabel ? `${line.name} (${line.variantLabel})` : line.name);
+        removedNames.push(displayName);
         continue;
       }
 
@@ -162,8 +164,11 @@ export const useCartStore = create((set, get) => ({
             )
           : fresh.variants[0];
         if (!matched) {
-          removedNames.push(`${line.name} (${line.variantLabel})`);
+          removedNames.push(displayName);
           continue;
+        }
+        if (matched.price !== line.price) {
+          priceChanges.push(`${fresh.name} (${matched.label}): ₹${line.price} → ₹${matched.price}`);
         }
         next.push({
           ...line,
@@ -174,6 +179,9 @@ export const useCartStore = create((set, get) => ({
           emoji: fresh.emoji,
         });
       } else {
+        if (fresh.price !== line.price) {
+          priceChanges.push(`${fresh.name}: ₹${line.price} → ₹${fresh.price}`);
+        }
         next.push({
           ...line,
           lineId: makeCartLineId(fresh._id, ''),
@@ -187,6 +195,6 @@ export const useCartStore = create((set, get) => ({
 
     saveCartToStorage(slug, next);
     set({ slug, items: next });
-    return removedNames;
+    return { removed: removedNames, priceChanges };
   },
 }));

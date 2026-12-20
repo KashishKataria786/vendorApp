@@ -32,6 +32,7 @@ import { Badge } from '../../components/ui/Badge.jsx';
 import { MenuItemRow } from '../../components/MenuItemRow.jsx';
 import { CartBar } from '../../components/CartBar.jsx';
 import { BrandMark } from '../../components/BrandMark.jsx';
+import { DishReviewsSheet } from '../../components/DishReviewsSheet.jsx';
 
 export default function MenuPage() {
   const { slug } = useParams();
@@ -55,6 +56,8 @@ export default function MenuPage() {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [orderError, setOrderError] = useState('');
   const [removedNotice, setRemovedNotice] = useState('');
+  const [priceNotice, setPriceNotice] = useState('');
+  const [reviewItem, setReviewItem] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [recentOrder, setRecentOrder] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
@@ -121,16 +124,24 @@ export default function MenuPage() {
     const fresh = await refetch();
     const freshItems = fresh.data?.items;
     if (freshItems) {
-      const removed = syncWithMenu(slug, freshItems);
+      const result = syncWithMenu(slug, freshItems);
+      const removed = Array.isArray(result) ? result : result?.removed || [];
+      const priceChanges = Array.isArray(result) ? [] : result?.priceChanges || [];
       if (removed.length > 0) {
         setRemovedNotice(t('err.unavailable', { name: removed.join(', ') }));
       }
+      if (priceChanges.length > 0) {
+        setPriceNotice(`Prices updated: ${priceChanges.join(', ')}`);
+      }
+      return { removed, priceChanges };
     }
+    return { removed: [], priceChanges: [] };
   }
 
   async function handleOpenCart() {
     setOrderError('');
     setRemovedNotice('');
+    setPriceNotice('');
     setCartOpen(true);
     await refreshCartAvailability();
   }
@@ -140,18 +151,14 @@ export default function MenuPage() {
     if (cartItems.length === 0) return;
     setOrderError('');
     setRemovedNotice('');
+    setPriceNotice('');
     setSubmitting(true);
 
     try {
-      const fresh = await refetch();
-      const freshItems = fresh.data?.items;
-      if (freshItems) {
-        const removed = syncWithMenu(slug, freshItems);
-        if (removed.length > 0) {
-          setRemovedNotice(t('err.unavailable', { name: removed.join(', ') }));
-          setSubmitting(false);
-          return;
-        }
+      const { removed, priceChanges } = await refreshCartAvailability();
+      if (removed.length > 0 || priceChanges.length > 0) {
+        setSubmitting(false);
+        return;
       }
 
       const res = await apiFetch(`/api/public/vendors/${slug}/orders`, {
@@ -188,6 +195,12 @@ export default function MenuPage() {
       {removedNotice && (
         <div role="status" className="p-3 rounded-md bg-warning-soft text-warning border border-warning/30 text-xs font-semibold">
           {removedNotice}
+        </div>
+      )}
+
+      {priceNotice && (
+        <div role="status" className="p-3 rounded-md bg-info-soft text-info border border-info/30 text-xs font-semibold">
+          {priceNotice}
         </div>
       )}
 
@@ -334,9 +347,12 @@ export default function MenuPage() {
           <p className="text-sm text-text-secondary">
             Check the QR code or stall code and try again.
           </p>
-          <Link to="/" className="inline-block pt-2">
-            <Button variant="secondary">Back to Stall Directory</Button>
-          </Link>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <Button onClick={() => refetch()}>Retry</Button>
+            <Link to="/">
+              <Button variant="secondary">Back to Stall Directory</Button>
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -486,6 +502,7 @@ export default function MenuPage() {
                       onAdd={(variant) => addItem(slug, item, variant)}
                       onDecrement={(lineId, curQty) => setQty(slug, lineId, curQty - 1)}
                       onIncrement={(lineId, curQty) => setQty(slug, lineId, curQty + 1)}
+                      onOpenReviews={(dish) => setReviewItem(dish)}
                     />
                   ))}
                 </div>
@@ -610,6 +627,13 @@ export default function MenuPage() {
       <Sheet open={cartOpen} onClose={() => setCartOpen(false)} title={t('cart.title')}>
         {cartPanelBody}
       </Sheet>
+
+      <DishReviewsSheet
+        open={Boolean(reviewItem)}
+        onClose={() => setReviewItem(null)}
+        item={reviewItem}
+        slug={slug}
+      />
     </div>
   );
 }

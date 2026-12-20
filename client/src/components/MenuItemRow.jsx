@@ -3,6 +3,7 @@ import { Users } from 'lucide-react';
 import { formatRupees } from '../lib/money.js';
 import { Stepper } from './ui/Stepper.jsx';
 import { DietMark } from './DietMark.jsx';
+import { StarRating } from './StarRating.jsx';
 import { useT } from '../i18n/index.js';
 import { makeCartLineId } from '../store/cartStore.js';
 
@@ -15,6 +16,7 @@ export function MenuItemRow({
   onAdd,
   onDecrement,
   onIncrement,
+  onOpenReviews,
 }) {
   const { t } = useT(vendorLang);
   const [imgFailed, setImgFailed] = useState(false);
@@ -113,6 +115,22 @@ export function MenuItemRow({
               {item.name}
             </h3>
 
+            {onOpenReviews ? (
+              <button
+                type="button"
+                onClick={() => onOpenReviews(item)}
+                className="inline-flex items-center gap-1.5 hover:opacity-80 cursor-pointer"
+                aria-label={`View or add reviews for ${item.name}`}
+              >
+                <StarRating value={item.ratingAvg || 0} count={item.ratingCount || 0} size="sm" />
+                <span className="text-[11px] font-bold text-brand-strong hover:underline">
+                  {item.ratingCount > 0 ? 'Reviews' : 'Rate'}
+                </span>
+              </button>
+            ) : (
+              <StarRating value={item.ratingAvg || 0} count={item.ratingCount || 0} size="sm" />
+            )}
+
             {(item.serves || (item.dietType && item.dietType !== 'none')) && (
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-text-muted">
                 {item.dietType && item.dietType !== 'none' && (
@@ -204,6 +222,18 @@ export function MenuItemRow({
                 <span className="text-[11px] font-semibold text-text-muted bg-surface-secondary px-2 py-0.5 rounded-pill">
                   {item.category}
                 </span>
+              )}
+              {onOpenReviews ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenReviews(item)}
+                  className="inline-flex items-center gap-1 hover:opacity-80 cursor-pointer"
+                  aria-label={`View or add reviews for ${item.name}`}
+                >
+                  <StarRating value={item.ratingAvg || 0} count={item.ratingCount || 0} size="sm" />
+                </button>
+              ) : (
+                <StarRating value={item.ratingAvg || 0} count={item.ratingCount || 0} size="sm" />
               )}
             </div>
           </div>

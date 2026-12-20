@@ -12,6 +12,7 @@ import {
   unlockAudio,
 } from '../../lib/sound.js';
 import { acquireWakeLock, releaseWakeLock } from '../../lib/wakeLock.js';
+import { requestNotificationPermission, showSystemNotification } from '../../lib/notifications.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { usePrefsStore } from '../../store/prefsStore.js';
 import { BRAND } from '../../config/brand.js';
@@ -76,7 +77,7 @@ export default function OrdersBoardPage() {
     };
   }, [vendor?.stallName]);
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['vendor-orders-today'],
     queryFn: () => apiFetch('/api/orders', { auth: true }),
   });
@@ -144,6 +145,11 @@ export default function OrdersBoardPage() {
         return { ...old, orders: [order, ...list] };
       });
       startRinging(order._id);
+      showSystemNotification(`New Order #${order.tokenNumber}`, {
+        body: `${order.items?.length || 0} item(s) • ₹${order.total}`,
+        tag: `order-new-${order._id}`,
+        url: '/dashboard',
+      });
     });
 
     socket.on('order:updated', (order) => {
@@ -223,6 +229,7 @@ export default function OrdersBoardPage() {
 
   async function handleEnableSound() {
     setSoundEnabled(true);
+    requestNotificationPermission();
     const ok = await unlockAudio();
     if (ok) {
       setAudioUnlocked(true);
@@ -347,6 +354,13 @@ export default function OrdersBoardPage() {
 
       {isLoading ? (
         <PageLoader label="Loading live orders..." />
+      ) : error ? (
+        <div className="bg-surface border border-danger/30 rounded-card p-6 text-center space-y-3">
+          <p className="text-sm font-semibold text-danger">{error.message}</p>
+          <Button variant="secondary" onClick={() => refetch()}>
+            Retry Loading Orders
+          </Button>
+        </div>
       ) : activeOrdersCount === 0 && grouped.finished.length === 0 ? (
         <EmptyState icon={ClipboardList} message={t('empty.orders')} />
       ) : (

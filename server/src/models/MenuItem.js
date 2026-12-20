@@ -22,6 +22,8 @@ const menuItemSchema = new mongoose.Schema({
   },
   serves: { type: String, default: '', trim: true, maxlength: 24 },
   variants: { type: [variantSchema], default: [] },
+  ratingAvg: { type: Number, default: 0, min: 0, max: 5 },
+  ratingCount: { type: Number, default: 0, min: 0 },
   isAvailable: { type: Boolean, default: true },
   sortOrder: { type: Number, default: 0 },
   createdAt: { type: Date, default: Date.now },

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from './store/authStore.js';
 import { PageLoader } from './components/ui/Spinner.jsx';
+import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import MenuPage from './pages/customer/MenuPage.jsx';
 import TrackOrderPage from './pages/customer/TrackOrderPage.jsx';
@@ -33,39 +34,41 @@ function ProtectedRoute({ children }) {
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Suspense
-          fallback={
-            <div className="min-h-dvh bg-background flex items-center justify-center">
-              <PageLoader label="Loading Nukkad..." />
-            </div>
-          }
-        >
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/v/:slug" element={<MenuPage />} />
-            <Route path="/order/:publicId" element={<TrackOrderPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <VendorLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<OrdersBoardPage />} />
-              <Route path="menu" element={<MenuManagerPage />} />
-              <Route path="today" element={<TodayStatsPage />} />
-              <Route path="history" element={<HistoryPage />} />
-              <Route path="qr" element={<QrPosterPage />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <Suspense
+            fallback={
+              <div className="min-h-dvh bg-background flex items-center justify-center">
+                <PageLoader label="Loading Nukkad..." />
+              </div>
+            }
+          >
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/v/:slug" element={<MenuPage />} />
+              <Route path="/order/:publicId" element={<TrackOrderPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <VendorLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<OrdersBoardPage />} />
+                <Route path="menu" element={<MenuManagerPage />} />
+                <Route path="today" element={<TodayStatsPage />} />
+                <Route path="history" element={<HistoryPage />} />
+                <Route path="qr" element={<QrPosterPage />} />
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }

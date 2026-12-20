@@ -13,6 +13,7 @@ import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 import { ImageUploadField } from '../../components/ImageUploadField.jsx';
 import { DietMark } from '../../components/DietMark.jsx';
+import { StarRating } from '../../components/StarRating.jsx';
 
 const QUICK_ITEMS = [
   { name: 'Masala chai', price: 15, category: 'Chai', emoji: '☕', dietType: 'veg', serves: '1' },
@@ -398,6 +399,7 @@ export default function MenuManagerPage() {
                           {formatItemPriceDisplay(item)}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-text-muted">
+                          <StarRating value={item.ratingAvg || 0} count={item.ratingCount || 0} size="sm" />
                           {item.serves && (
                             <span className="inline-flex items-center gap-1">
                               <Users className="w-3 h-3" />
