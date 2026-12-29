@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { SignUp } from '@clerk/react';
 import { ArrowLeft } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { DEFAULT_CUSTOM_THEME, resetCustomTheme } from '../../lib/themes.js';
@@ -11,7 +12,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { LangToggle } from '../../components/LangToggle.jsx';
 import { BrandMark } from '../../components/BrandMark.jsx';
 
-export default function RegisterPage() {
+export default function RegisterPage({ clerkEnabled = false }) {
   const { t } = useT();
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
@@ -77,6 +78,14 @@ export default function RegisterPage() {
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4">
+        {clerkEnabled ? (
+          <SignUp
+            routing="path"
+            path="/register"
+            signInUrl="/login"
+            fallbackRedirectUrl="/onboarding"
+          />
+        ) : (
         <div className="w-full max-w-md bg-surface border border-border-strong rounded-card p-6 space-y-5">
           <div className="border-b border-divider pb-3">
             <p className="text-[10px] font-bold uppercase tracking-widest text-brand-strong">
@@ -195,6 +204,7 @@ export default function RegisterPage() {
             </Link>
           </p>
         </div>
+        )}
       </main>
     </div>
   );

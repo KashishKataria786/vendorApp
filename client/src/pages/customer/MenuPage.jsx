@@ -3,17 +3,25 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Banknote,
+  CalendarClock,
   CheckCircle2,
   ExternalLink,
   Lock,
+  Search,
   ShoppingBag,
   Smartphone,
   Ticket,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { applyCustomTheme } from '../../lib/themes.js';
 import { useT } from '../../i18n/index.js';
+import {
+  isValidCustomerName,
+  isValidCustomerPhone,
+  useCustomerStore,
+} from '../../store/customerStore.js';
 import {
   loadRecentOrder,
   loadRecentOrders,
@@ -32,6 +40,7 @@ import { Badge } from '../../components/ui/Badge.jsx';
 import { MenuItemRow } from '../../components/MenuItemRow.jsx';
 import { CartBar } from '../../components/CartBar.jsx';
 import { BrandMark } from '../../components/BrandMark.jsx';
+import { DietMark } from '../../components/DietMark.jsx';
 import { DishReviewsSheet } from '../../components/DishReviewsSheet.jsx';
 
 export default function MenuPage() {
@@ -47,11 +56,22 @@ export default function MenuPage() {
     syncWithMenu,
   } = useCartStore();
 
+  const savedCustomerName = useCustomerStore((s) => s.name);
+  const savedCustomerPhone = useCustomerStore((s) => s.phone);
+  const saveCustomerProfile = useCustomerStore((s) => s.saveProfile);
+  const hasSavedProfile =
+    isValidCustomerName(savedCustomerName) && isValidCustomerPhone(savedCustomerPhone);
+
   const [activeView, setActiveView] = useState('menu');
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [selectedCat, setSelectedCat] = useState('__ALL__');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dietFilter, setDietFilter] = useState('all');
   const [cartOpen, setCartOpen] = useState(false);
-  const [customerName, setCustomerName] = useState('');
+  const [customerName, setCustomerName] = useState(savedCustomerName);
+  const [customerPhone, setCustomerPhone] = useState(savedCustomerPhone);
+  const [editingProfile, setEditingProfile] = useState(!hasSavedProfile);
+  const [profileError, setProfileError] = useState('');
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [orderError, setOrderError] = useState('');
@@ -61,6 +81,14 @@ export default function MenuPage() {
   const [submitting, setSubmitting] = useState(false);
   const [recentOrder, setRecentOrder] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
+
+  useEffect(() => {
+    setCustomerName(savedCustomerName);
+    setCustomerPhone(savedCustomerPhone);
+    if (isValidCustomerName(savedCustomerName) && isValidCustomerPhone(savedCustomerPhone)) {
+      setEditingProfile(false);
+    }
+  }, [savedCustomerName, savedCustomerPhone]);
 
   useEffect(() => {
     initSlug(slug);
@@ -105,9 +133,25 @@ export default function MenuPage() {
   }, [menuItems]);
 
   const visibleItems = useMemo(() => {
-    if (selectedCat === '__ALL__') return menuItems;
-    return menuItems.filter((it) => (it.category || 'Menu') === selectedCat);
-  }, [menuItems, selectedCat]);
+    const q = searchQuery.trim().toLowerCase();
+    return menuItems.filter((it) => {
+      if (selectedCat !== '__ALL__' && (it.category || 'Menu') !== selectedCat) {
+        return false;
+      }
+      if (dietFilter !== 'all' && (it.dietType || 'none') !== dietFilter) {
+        return false;
+      }
+      if (q) {
+        const nameMatch = (it.name || '').toLowerCase().includes(q);
+        const catMatch = (it.category || '').toLowerCase().includes(q);
+        const variantMatch = Array.isArray(it.variants)
+          ? it.variants.some((v) => (v.label || '').toLowerCase().includes(q))
+          : false;
+        if (!nameMatch && !catMatch && !variantMatch) return false;
+      }
+      return true;
+    });
+  }, [menuItems, selectedCat, dietFilter, searchQuery]);
 
   const qtyMap = useMemo(
     () =>
@@ -146,12 +190,48 @@ export default function MenuPage() {
     await refreshCartAvailability();
   }
 
+  function handleSaveCustomerProfile() {
+    const cleanName = customerName.trim();
+    const cleanPhone = customerPhone.replace(/\D/g, '').slice(0, 10);
+    if (!isValidCustomerName(cleanName)) {
+      setProfileError(t('cart.invalidName'));
+      return false;
+    }
+    if (!isValidCustomerPhone(cleanPhone)) {
+      setProfileError(t('cart.invalidPhone'));
+      return false;
+    }
+    setProfileError('');
+    saveCustomerProfile(cleanName, cleanPhone);
+    setCustomerName(cleanName);
+    setCustomerPhone(cleanPhone);
+    setEditingProfile(false);
+    return true;
+  }
+
   async function handlePlaceOrder(e) {
     e.preventDefault();
     if (cartItems.length === 0) return;
     setOrderError('');
     setRemovedNotice('');
     setPriceNotice('');
+
+    if (!hasSavedProfile || editingProfile) {
+      const ok = handleSaveCustomerProfile();
+      if (!ok) {
+        setOrderError(t('cart.profileRequired'));
+        return;
+      }
+    }
+
+    const finalName = useCustomerStore.getState().name;
+    const finalPhone = useCustomerStore.getState().phone;
+    if (!isValidCustomerName(finalName) || !isValidCustomerPhone(finalPhone)) {
+      setEditingProfile(true);
+      setOrderError(t('cart.profileRequired'));
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -169,7 +249,8 @@ export default function MenuPage() {
             variantLabel: i.variantLabel || '',
             qty: i.qty,
           })),
-          customerName: customerName.trim() || undefined,
+          customerName: finalName,
+          customerPhone: finalPhone,
           note: note.trim() || undefined,
           paymentMethod,
         },
@@ -247,15 +328,74 @@ export default function MenuPage() {
           </ul>
 
           <div className="space-y-2.5">
-            <input
-              type="text"
-              maxLength={30}
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder={t('cart.nameHint')}
-              aria-label={t('cart.nameHint')}
-              className="w-full min-h-[42px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
-            />
+            {hasSavedProfile && !editingProfile ? (
+              <div className="p-3 rounded-md border border-border bg-background flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-brand-strong">
+                    {t('cart.savedBadge')}
+                  </p>
+                  <p className="text-sm font-bold text-text-primary truncate">
+                    {savedCustomerName}
+                  </p>
+                  <p className="text-xs font-mono text-text-secondary">
+                    {savedCustomerPhone}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile(true)}
+                  className="text-xs font-bold text-brand-strong hover:underline shrink-0 cursor-pointer"
+                >
+                  {t('cart.editProfile')}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2 p-3 rounded-md border border-border bg-background">
+                <p className="text-[11px] font-semibold text-text-secondary">
+                  {t('cart.profileRequired')}
+                </p>
+                <input
+                  type="text"
+                  required
+                  maxLength={30}
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder={t('cart.nameHint')}
+                  aria-label={t('cart.nameHint')}
+                  autoComplete="name"
+                  className="w-full min-h-[42px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
+                />
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  required
+                  maxLength={10}
+                  pattern="[6-9][0-9]{9}"
+                  value={customerPhone}
+                  onChange={(e) =>
+                    setCustomerPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+                  }
+                  placeholder={t('cart.phoneHint')}
+                  aria-label={t('cart.phoneHint')}
+                  autoComplete="tel"
+                  className="w-full min-h-[42px] px-3 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
+                />
+                {profileError && (
+                  <p role="alert" className="text-xs font-semibold text-danger">
+                    {profileError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  fullWidth
+                  onClick={handleSaveCustomerProfile}
+                >
+                  {t('cart.saveProfile')}
+                </Button>
+              </div>
+            )}
             <input
               type="text"
               maxLength={140}
@@ -406,14 +546,46 @@ export default function MenuPage() {
             </Link>
           )}
 
-          {!vendor.isOpen && (
-            <div className="p-3.5 rounded-card bg-danger-soft border border-danger/30 text-danger flex items-center gap-2.5 text-sm font-semibold">
-              <Lock className="w-4 h-4 shrink-0" />
-              <span>{t('err.closed')}</span>
+          {activeView === 'menu' && !vendor.isOpen && (
+            <div className="bg-surface border border-border rounded-card shadow-card p-8 sm:p-10 text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-full bg-danger-soft border border-danger/30 text-danger flex items-center justify-center">
+                <Lock className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="font-display text-2xl font-extrabold text-text-primary">
+                  Shop is closed now
+                </h2>
+                <p className="text-sm text-text-secondary max-w-md mx-auto">
+                  {vendor.stallName} is not taking orders right now.
+                </p>
+              </div>
+              {vendor.nextOpenLabel ? (
+                <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-pill bg-brand-soft border border-brand/30 text-brand-strong text-sm font-bold">
+                  <CalendarClock className="w-4 h-4 shrink-0" />
+                  <span>Return {vendor.nextOpenLabel}</span>
+                </div>
+              ) : (
+                <p className="text-xs font-semibold text-text-muted">
+                  Please check back later when the shop reopens.
+                </p>
+              )}
+              {vendor.scheduleEnabled && Array.isArray(vendor.openDays) && vendor.openDays.length > 0 && (
+                <div className="pt-4 border-t border-divider max-w-sm mx-auto text-xs text-text-secondary space-y-1">
+                  <p className="font-bold text-text-primary">Scheduled Hours</p>
+                  <p>
+                    {vendor.openDays
+                      .map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d])
+                      .join(', ')}
+                  </p>
+                  <p className="font-mono font-semibold text-text-primary">
+                    {vendor.openTime} – {vendor.closeTime} (IST)
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
-          {activeView === 'menu' && (
+          {activeView === 'menu' && vendor.isOpen && (
             <>
               {/* Vendor-Designed Hero Banner */}
               <div className="relative rounded-lg overflow-hidden border border-border bg-sidebar-bg text-white shadow-card">
@@ -457,6 +629,56 @@ export default function MenuPage() {
                 </div>
               </div>
 
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search dishes..."
+                    aria-label="Search dishes"
+                    className="w-full min-h-[40px] pl-9 pr-9 rounded-md border border-border bg-surface text-sm text-text-primary focus:border-brand outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="w-7 h-7 rounded-full inline-flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-secondary absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'veg', label: 'Veg', diet: 'veg' },
+                    { id: 'egg', label: 'Egg', diet: 'egg' },
+                    { id: 'non-veg', label: 'Non-Veg', diet: 'non-veg' },
+                  ].map((opt) => {
+                    const active = dietFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDietFilter(opt.id)}
+                        className={`shrink-0 inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-pill border text-xs font-bold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-brand-soft border-brand text-brand-strong'
+                            : 'bg-surface border-border text-text-secondary hover:border-border-strong'
+                        }`}
+                      >
+                        {opt.diet && <DietMark dietType={opt.diet} />}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-divider">
                 <h3 className="font-display text-lg font-bold text-text-primary">
                   {selectedCat === '__ALL__' ? t('customer.navMenu') : selectedCat}
@@ -480,8 +702,25 @@ export default function MenuPage() {
               )}
 
               {visibleItems.length === 0 ? (
-                <div className="bg-surface border border-border rounded-card p-8 text-center text-sm text-text-secondary">
-                  No menu items published yet.
+                <div className="bg-surface border border-border rounded-card p-8 text-center text-sm text-text-secondary space-y-3">
+                  <p>
+                    {menuItems.length === 0
+                      ? 'No menu items published yet.'
+                      : 'No dishes match your search or filter.'}
+                  </p>
+                  {menuItems.length > 0 && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setDietFilter('all');
+                        setSelectedCat('__ALL__');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div

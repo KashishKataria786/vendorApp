@@ -3,7 +3,7 @@ import { Vendor } from '../models/Vendor.js';
 import { MenuItem } from '../models/MenuItem.js';
 import { Order } from '../models/Order.js';
 import { AppError } from '../middleware/error.js';
-import { getIstDayKey } from '../utils/time.js';
+import { getIstDayKey, getShopAvailability } from '../utils/time.js';
 import { nextTokenNumber } from './tokenService.js';
 
 export async function createPublicOrder(slug, payload) {
@@ -11,8 +11,12 @@ export async function createPublicOrder(slug, payload) {
   if (!vendor) {
     throw new AppError(404, 'NOT_FOUND', 'Stall not found.');
   }
-  if (!vendor.isOpen) {
-    throw new AppError(409, 'VENDOR_CLOSED', 'This stall is closed right now. Try again later.');
+  const availability = getShopAvailability(vendor);
+  if (!availability.isOpenNow) {
+    const returnMsg = availability.nextOpenLabel
+      ? ` We will open ${availability.nextOpenLabel}.`
+      : ' Try again later.';
+    throw new AppError(409, 'VENDOR_CLOSED', `This stall is closed right now.${returnMsg}`);
   }
   if (payload.paymentMethod === 'upi' && !vendor.upiId) {
     throw new AppError(400, 'UPI_UNAVAILABLE', 'This stall only accepts cash right now.');

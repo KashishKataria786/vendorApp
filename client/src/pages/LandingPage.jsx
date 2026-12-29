@@ -45,7 +45,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can vendors customize their customer menu theme and upload food photos?',
-    a: 'Yes. Inside Stall Settings and Menu Manager, vendors can upload their main logo, cover banner, and menu item photos via Cloudinary, and customize their panel colors, layout, and corner rounding.',
+    a: 'Yes. Inside Stall Settings and Menu Manager, vendors can upload their main logo, cover banner, and menu item photos, and customize their panel colors, layout, and corner rounding.',
   },
   {
     q: 'How do UPI payments work?',
@@ -524,7 +524,7 @@ export default function LandingPage() {
                   Design your own digital storefront & manage orders live
                 </h2>
                 <p className="text-sm text-sidebar-muted leading-relaxed">
-                  Upload dish photos and your main logo via Cloudinary, customize your customer panel colors & card layout, print your stall QR poster, and track daily revenue.
+                  Upload dish photos and your main logo, customize your customer panel colors & card layout, print your stall QR poster, and track daily revenue.
                 </p>
               </div>
               <div className="flex flex-wrap gap-3 shrink-0">
@@ -547,7 +547,7 @@ export default function LandingPage() {
                 {
                   icon: QrCode,
                   title: '1. Brand & Upload Menu',
-                  desc: 'Upload your main logo, cover banner, and menu photos via Cloudinary. Customize your storefront colors and layout.',
+                  desc: 'Upload your main logo, cover banner, and menu photos. Customize your storefront colors and layout.',
                 },
                 {
                   icon: Smartphone,

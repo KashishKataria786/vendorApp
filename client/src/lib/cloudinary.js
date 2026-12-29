@@ -8,7 +8,7 @@ export async function uploadImageToCloudinary(file, folder = 'items') {
   const cfg = await getUploadConfig();
   if (!cfg?.configured) {
     throw new Error(
-      'Cloudinary is not configured yet. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to server/.env, or paste an image URL.'
+      'Image upload is not configured yet. Please paste an image URL instead.'
     );
   }
 
@@ -32,7 +32,7 @@ export async function uploadImageToCloudinary(file, folder = 'items') {
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data?.error?.message || 'Cloudinary upload failed');
+      throw new Error(data?.error?.message || 'Image upload failed');
     }
     return data.secure_url;
   }
@@ -45,7 +45,7 @@ export async function uploadImageToCloudinary(file, folder = 'items') {
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error?.message || 'Cloudinary upload failed');
+    throw new Error(data?.error?.message || 'Image upload failed');
   }
   return data.secure_url;
 }

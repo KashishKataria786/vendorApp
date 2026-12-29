@@ -9,6 +9,7 @@ import { validate } from '../middleware/validate.js';
 import { orderCreateLimiter } from '../middleware/rateLimit.js';
 import { AppError } from '../middleware/error.js';
 import { createPublicOrder } from '../services/orderService.js';
+import { getShopAvailability } from '../utils/time.js';
 
 const router = Router();
 
@@ -33,23 +34,29 @@ const createOrderSchema = z.object({
     )
     .min(1, 'Cart cannot be empty')
     .max(15, 'Maximum 15 items per order'),
-  customerName: z.string().trim().max(30).optional().default(''),
+  customerName: z.string().trim().min(1, 'Name is required to place an order').max(30),
   customerPhone: z
     .string()
     .trim()
-    .refine((v) => v === '' || phoneRegex.test(v), 'Enter a valid 10-digit mobile number')
-    .optional()
-    .default(''),
+    .regex(phoneRegex, 'Enter a valid 10-digit mobile number'),
   note: z.string().trim().max(140).optional().default(''),
   paymentMethod: z.enum(['cash', 'upi']),
 });
 
 function pickPublicVendor(vendor) {
+  const availability = getShopAvailability(vendor);
   return {
     stallName: vendor.stallName,
     slug: vendor.slug,
     tagline: vendor.tagline || '',
-    isOpen: vendor.isOpen,
+    isOpen: availability.isOpenNow,
+    manualIsOpen: vendor.isOpen,
+    isScheduledClosed: availability.isScheduledClosed,
+    scheduleEnabled: availability.scheduleEnabled,
+    openDays: availability.openDays,
+    openTime: availability.openTime,
+    closeTime: availability.closeTime,
+    nextOpenLabel: availability.nextOpenLabel,
     upiId: vendor.upiId || '',
     language: vendor.language,
     themePrimary: vendor.themePrimary || '#FC8019',

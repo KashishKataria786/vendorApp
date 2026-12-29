@@ -1,6 +1,6 @@
 import { Server } from 'socket.io';
 import { env } from '../config/env.js';
-import { verifyToken } from '../middleware/auth.js';
+import { resolveAuthToken } from '../middleware/auth.js';
 
 export function attachSockets(httpServer, app) {
   const io = new Server(httpServer, {
@@ -10,18 +10,18 @@ export function attachSockets(httpServer, app) {
     },
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (token !== undefined) {
       if (!token) {
         return next(new Error('UNAUTHORIZED'));
       }
       try {
-        const payload = verifyToken(token);
-        if (!payload?.sub) {
+        const identity = await resolveAuthToken(token);
+        if (!identity.vendorId) {
           return next(new Error('UNAUTHORIZED'));
         }
-        socket.vendorId = payload.sub;
+        socket.vendorId = identity.vendorId;
         return next();
       } catch {
         return next(new Error('UNAUTHORIZED'));

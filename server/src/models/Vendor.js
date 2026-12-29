@@ -9,7 +9,8 @@ const vendorSchema = new mongoose.Schema({
     unique: true,
     match: /^[6-9]\d{9}$/,
   },
-  passwordHash: { type: String, required: true },
+  clerkUserId: { type: String, unique: true, sparse: true, trim: true },
+  passwordHash: { type: String, default: '' },
   slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
   upiId: {
     type: String,
@@ -23,6 +24,10 @@ const vendorSchema = new mongoose.Schema({
     maxlength: 80,
   },
   isOpen: { type: Boolean, default: true },
+  scheduleEnabled: { type: Boolean, default: false },
+  openDays: { type: [Number], default: [0, 1, 2, 3, 4, 5, 6] },
+  openTime: { type: String, default: '09:00', trim: true },
+  closeTime: { type: String, default: '21:00', trim: true },
   language: { type: String, enum: ['en', 'hi'], default: 'hi' },
 
   // Custom theme & customer panel design
@@ -57,6 +62,10 @@ vendorSchema.methods.toPublicProfile = function toPublicProfile() {
     upiId: this.upiId || '',
     tagline: this.tagline || '',
     isOpen: this.isOpen,
+    scheduleEnabled: Boolean(this.scheduleEnabled),
+    openDays: Array.isArray(this.openDays) ? this.openDays : [0, 1, 2, 3, 4, 5, 6],
+    openTime: this.openTime || '09:00',
+    closeTime: this.closeTime || '21:00',
     language: this.language,
     themePrimary: this.themePrimary || '#FC8019',
     themeSurface: this.themeSurface || '#FFF9F3',

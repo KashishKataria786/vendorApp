@@ -2,6 +2,12 @@ import { useAuthStore } from '../store/authStore.js';
 
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
 
+let externalTokenGetter = null;
+
+export function setAuthTokenGetter(getter) {
+  externalTokenGetter = typeof getter === 'function' ? getter : null;
+}
+
 export class ApiError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -23,7 +29,15 @@ export async function apiFetch(path, options = {}) {
   }
 
   if (auth) {
-    const token = useAuthStore.getState().token;
+    let token = useAuthStore.getState().token;
+    if (externalTokenGetter) {
+      try {
+        const clerkToken = await externalTokenGetter();
+        if (clerkToken) token = clerkToken;
+      } catch {
+        // fallback to stored token
+      }
+    }
     if (token) {
       reqHeaders.Authorization = `Bearer ${token}`;
     }

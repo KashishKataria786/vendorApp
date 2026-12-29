@@ -69,6 +69,8 @@ describe('Phase 3: Public order creation & tokens', () => {
       .send({
         items: [{ menuItemId: String(chai._id), qty: 3, price: 1 }],
         total: 3,
+        customerName: 'Asha',
+        customerPhone: '9876543210',
         paymentMethod: 'cash',
       });
 
@@ -87,6 +89,8 @@ describe('Phase 3: Public order creation & tokens', () => {
       .post('/api/public/vendors/test-chai/orders')
       .send({
         items: [{ menuItemId: String(chai._id), qty: 1 }],
+        customerName: 'Asha',
+        customerPhone: '9876543210',
         paymentMethod: 'cash',
       });
 
@@ -101,6 +105,8 @@ describe('Phase 3: Public order creation & tokens', () => {
       .post('/api/public/vendors/test-chai/orders')
       .send({
         items: [{ menuItemId: String(soldOut._id), qty: 1 }],
+        customerName: 'Asha',
+        customerPhone: '9876543210',
         paymentMethod: 'cash',
       });
 
@@ -117,6 +123,8 @@ describe('Phase 3: Public order creation & tokens', () => {
           .post('/api/public/vendors/test-chai/orders')
           .send({
             items: [{ menuItemId: String(chai._id), qty: 1 }],
+            customerName: 'Asha',
+            customerPhone: '9876543210',
             paymentMethod: 'cash',
           })
       )
@@ -128,5 +136,17 @@ describe('Phase 3: Public order creation & tokens', () => {
     });
     const sorted = [...tokens].sort((a, b) => a - b);
     expect(sorted).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+
+  it('rejects orders missing customer name or valid phone number', async () => {
+    const { chai } = await setupStall();
+    const res = await request(app)
+      .post('/api/public/vendors/test-chai/orders')
+      .send({
+        items: [{ menuItemId: String(chai._id), qty: 1 }],
+        paymentMethod: 'cash',
+      });
+
+    expect(res.status).toBe(400);
   });
 });

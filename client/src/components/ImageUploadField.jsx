@@ -8,7 +8,7 @@ export function ImageUploadField({
   value,
   onChange,
   folder = 'items',
-  placeholder = 'https://res.cloudinary.com/...',
+  placeholder = 'https://...',
   aspect = 'square',
 }) {
   const inputId = useId();
@@ -50,9 +50,9 @@ export function ImageUploadField({
           {label}
         </label>
         {cfg?.configured ? (
-          <span className="text-[11px] font-semibold text-success">Cloudinary ready</span>
+          <span className="text-[11px] font-semibold text-success">Upload ready</span>
         ) : (
-          <span className="text-[11px] font-medium text-text-muted">Paste URL or set Cloudinary env</span>
+          <span className="text-[11px] font-medium text-text-muted">Paste image URL</span>
         )}
       </div>
 
@@ -89,7 +89,7 @@ export function ImageUploadField({
               ) : (
                 <UploadCloud className="w-3.5 h-3.5" />
               )}
-              <span>{uploading ? 'Uploading...' : 'Upload to Cloudinary'}</span>
+              <span>{uploading ? 'Uploading...' : 'Upload Image'}</span>
             </button>
 
             {value && (

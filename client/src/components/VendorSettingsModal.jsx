@@ -25,6 +25,10 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
   const [upiId, setUpiId] = useState('');
   const [language, setLangChoice] = useState('hi');
   const [isOpen, setIsOpen] = useState(true);
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [openDays, setOpenDays] = useState([0, 1, 2, 3, 4, 5, 6]);
+  const [openTime, setOpenTime] = useState('09:00');
+  const [closeTime, setCloseTime] = useState('21:00');
 
   const [themePrimary, setThemePrimary] = useState(DEFAULT_CUSTOM_THEME.themePrimary);
   const [themeSurface, setThemeSurface] = useState(DEFAULT_CUSTOM_THEME.themeSurface);
@@ -51,6 +55,12 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
     setUpiId(vendor.upiId || '');
     setLangChoice(vendor.language || 'hi');
     setIsOpen(Boolean(vendor.isOpen));
+    setScheduleEnabled(Boolean(vendor.scheduleEnabled));
+    setOpenDays(
+      Array.isArray(vendor.openDays) ? vendor.openDays : [0, 1, 2, 3, 4, 5, 6]
+    );
+    setOpenTime(vendor.openTime || '09:00');
+    setCloseTime(vendor.closeTime || '21:00');
     setThemePrimary(vendor.themePrimary || DEFAULT_CUSTOM_THEME.themePrimary);
     setThemeSurface(vendor.themeSurface || DEFAULT_CUSTOM_THEME.themeSurface);
     setThemeInk(vendor.themeInk || DEFAULT_CUSTOM_THEME.themeInk);
@@ -115,6 +125,10 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
       upiId: upiId.trim(),
       language,
       isOpen,
+      scheduleEnabled,
+      openDays,
+      openTime,
+      closeTime,
       themePrimary,
       themeSurface,
       themeInk,
@@ -324,6 +338,82 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
               </div>
             </div>
 
+            <div className="p-3.5 border border-border rounded-card bg-background space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-text-primary">Schedule opening hours</p>
+                  <p className="text-[11px] text-text-secondary">
+                    Shown to customers when closed. Manual Open always overrides these timings.
+                  </p>
+                </div>
+                <Switch
+                  checked={scheduleEnabled}
+                  onChange={setScheduleEnabled}
+                  label=""
+                />
+              </div>
+
+              {scheduleEnabled && (
+                <div className="space-y-3 pt-2 border-t border-divider">
+                  <div>
+                    <p className="text-[11px] font-bold text-text-secondary mb-1.5">Open days</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((dayLabel, idx) => {
+                        const active = openDays.includes(idx);
+                        return (
+                          <button
+                            key={dayLabel}
+                            type="button"
+                            onClick={() =>
+                              setOpenDays((prev) =>
+                                prev.includes(idx)
+                                  ? prev.filter((d) => d !== idx)
+                                  : [...prev, idx].sort((a, b) => a - b)
+                              )
+                            }
+                            className={`px-2.5 py-1.5 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
+                              active
+                                ? 'bg-brand-soft border-brand text-brand-strong'
+                                : 'bg-surface border-border text-text-secondary'
+                            }`}
+                          >
+                            {dayLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="set-open-time" className="block text-[11px] font-bold text-text-secondary mb-1">
+                        Opens at
+                      </label>
+                      <input
+                        id="set-open-time"
+                        type="time"
+                        value={openTime}
+                        onChange={(e) => setOpenTime(e.target.value)}
+                        className="w-full min-h-[40px] px-3 rounded-md border border-border bg-surface text-sm font-semibold text-text-primary focus:border-brand outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="set-close-time" className="block text-[11px] font-bold text-text-secondary mb-1">
+                        Closes at
+                      </label>
+                      <input
+                        id="set-close-time"
+                        type="time"
+                        value={closeTime}
+                        onChange={(e) => setCloseTime(e.target.value)}
+                        className="w-full min-h-[40px] px-3 rounded-md border border-border bg-surface text-sm font-semibold text-text-primary focus:border-brand outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="p-3 border border-border rounded-card bg-surface-secondary flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-text-muted">{t('settings.slugLabel')}</p>
@@ -437,7 +527,7 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
             </div>
 
             <ImageUploadField
-              label="Customer Storefront Cover Banner (Cloudinary)"
+              label="Customer Storefront Cover Banner"
               value={heroBannerUrl}
               onChange={setHeroBannerUrl}
               folder="banners"
@@ -498,7 +588,7 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
                 {[
                   { id: 'monogram', label: t('settings.logoMonogram') },
                   { id: 'icon', label: t('settings.logoIcon') },
-                  { id: 'url', label: 'Cloudinary / Image' },
+                  { id: 'url', label: 'Image Upload' },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -559,7 +649,7 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
 
             {logoType === 'url' && (
               <ImageUploadField
-                label="Upload Main Logo via Cloudinary"
+                label="Upload Main Logo"
                 value={logoUrl}
                 onChange={setLogoUrl}
                 folder="logos"

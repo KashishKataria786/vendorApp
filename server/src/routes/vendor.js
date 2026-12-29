@@ -4,7 +4,8 @@ import { z } from 'zod';
 import QRCode from 'qrcode';
 import { env } from '../config/env.js';
 import { Vendor } from '../models/Vendor.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requireClerkOrAuth } from '../middleware/auth.js';
+import { makeUniqueSlug } from '../utils/slug.js';
 import { validate } from '../middleware/validate.js';
 import { AppError } from '../middleware/error.js';
 
@@ -28,6 +29,8 @@ function isSafeHttpUrl(val) {
   }
 }
 
+const timeRegex = /^\d{2}:\d{2}$/;
+
 const updateVendorSchema = z.object({
   stallName: z.string().trim().min(2).max(40).optional(),
   ownerName: z.string().trim().min(1).max(40).optional(),
@@ -38,6 +41,10 @@ const updateVendorSchema = z.object({
     .refine((val) => val === '' || upiRegex.test(val), 'Enter a valid UPI ID (e.g. name@upi)')
     .optional(),
   isOpen: z.boolean().optional(),
+  scheduleEnabled: z.boolean().optional(),
+  openDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  openTime: z.string().trim().regex(timeRegex, 'Use HH:MM format').optional(),
+  closeTime: z.string().trim().regex(timeRegex, 'Use HH:MM format').optional(),
   language: z.enum(['en', 'hi']).optional(),
   themePrimary: z.string().trim().regex(hexRegex, 'Use a 6-digit hex color like #FC8019').optional(),
   themeSurface: z.string().trim().regex(hexRegex, 'Use a 6-digit hex color like #FFF9F3').optional(),
@@ -66,6 +73,55 @@ const signatureBodySchema = z.object({
   folder: z.enum(['logos', 'banners', 'items']).optional().default('items'),
 });
 
+const onboardingSchema = z.object({
+  stallName: z.string().trim().min(2, 'Stall name must be 2 to 40 characters').max(40),
+  ownerName: z.string().trim().min(1, 'Owner name is required').max(40),
+  phone: z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number'),
+  language: z.enum(['en', 'hi']).optional().default('hi'),
+});
+
+router.post(
+  '/onboarding',
+  requireClerkOrAuth,
+  validate({ body: onboardingSchema }),
+  async (req, res, next) => {
+    try {
+      if (!req.clerkUserId) {
+        throw new AppError(400, 'CLERK_REQUIRED', 'Sign in with Clerk to complete onboarding.');
+      }
+
+      const existingByClerk = await Vendor.findOne({ clerkUserId: req.clerkUserId });
+      if (existingByClerk) {
+        return res.json({ vendor: existingByClerk.toPublicProfile() });
+      }
+
+      const { stallName, ownerName, phone, language } = req.body;
+      const existingByPhone = await Vendor.findOne({ phone });
+      if (existingByPhone) {
+        throw new AppError(
+          409,
+          'PHONE_EXISTS',
+          'A stall with this phone number already exists.'
+        );
+      }
+
+      const vendor = await Vendor.create({
+        clerkUserId: req.clerkUserId,
+        stallName,
+        ownerName,
+        phone,
+        passwordHash: '',
+        slug: makeUniqueSlug(stallName),
+        language,
+      });
+
+      return res.status(201).json({ vendor: vendor.toPublicProfile() });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const vendor = await Vendor.findById(req.vendorId);
@@ -87,6 +143,10 @@ router.patch('/me', requireAuth, validate({ body: updateVendorSchema }), async (
       'tagline',
       'upiId',
       'isOpen',
+      'scheduleEnabled',
+      'openDays',
+      'openTime',
+      'closeTime',
       'language',
       'themePrimary',
       'themeSurface',
@@ -138,8 +198,8 @@ router.post(
       if (!env.cloudinaryCloudName || !env.cloudinaryApiKey || !env.cloudinaryApiSecret) {
         throw new AppError(
           400,
-          'CLOUDINARY_NOT_CONFIGURED',
-          'Cloudinary credentials are not set on the server. Paste an image URL or configure CLOUDINARY_* env vars.'
+          'UPLOAD_NOT_CONFIGURED',
+          'Image upload is not configured on the server. Paste an image URL instead.'
         );
       }
 

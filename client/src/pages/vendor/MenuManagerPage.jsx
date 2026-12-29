@@ -357,48 +357,63 @@ export default function MenuManagerPage() {
                 <h2 className="font-display text-base font-bold text-text-primary">{category}</h2>
                 <span className="text-xs font-mono text-text-muted">{catItems.length}</span>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {catItems.map((item) => (
                   <div
                     key={item._id}
-                    className={`bg-surface border border-border rounded-card shadow-card p-3.5 flex items-center justify-between gap-3 ${
-                      !item.isAvailable ? 'opacity-60 bg-surface-done' : ''
+                    className={`bg-surface border border-border rounded-card shadow-card overflow-hidden flex flex-col transition-colors hover:border-brand/40 ${
+                      !item.isAvailable ? 'opacity-65 bg-surface-done' : ''
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => openEdit(item)}
-                      className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                      className="relative w-full h-36 bg-brand-tint border-b border-border flex items-center justify-center text-5xl overflow-hidden cursor-pointer group"
+                      aria-label={`Edit ${item.name}`}
                     >
-                      <span
-                        className="w-14 h-14 rounded-md bg-brand-tint border border-border flex items-center justify-center text-2xl shrink-0 overflow-hidden"
-                        aria-hidden="true"
+                      {item.imageUrl ? (
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        />
+                      ) : (
+                        <span aria-hidden="true">{item.emoji}</span>
+                      )}
+                      {!item.isAvailable && (
+                        <span className="absolute inset-0 bg-black/45 flex items-center justify-center text-xs font-extrabold uppercase tracking-wider text-white">
+                          Sold Out
+                        </span>
+                      )}
+                      {Array.isArray(item.variants) && item.variants.length > 0 && (
+                        <span className="absolute top-2 right-2 px-2 py-0.5 rounded-pill bg-surface/95 border border-border text-[10px] font-bold text-brand-strong shadow-card">
+                          {item.variants.length} options
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="p-3.5 flex-1 flex flex-col justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(item)}
+                        className="text-left space-y-1 cursor-pointer"
                       >
-                        {item.imageUrl ? (
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          item.emoji
-                        )}
-                      </span>
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <DietMark dietType={item.dietType} />
-                          <p
-                            className={`font-semibold text-sm text-text-primary truncate ${
-                              !item.isAvailable ? 'line-through text-text-muted' : ''
-                            }`}
-                          >
-                            {item.name}
-                          </p>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <DietMark dietType={item.dietType} />
+                            <p
+                              className={`font-semibold text-sm text-text-primary truncate ${
+                                !item.isAvailable ? 'line-through text-text-muted' : ''
+                              }`}
+                            >
+                              {item.name}
+                            </p>
+                          </div>
                         </div>
-                        <p className="text-sm font-bold text-text-secondary tabular-nums">
+                        <p className="text-base font-extrabold text-text-primary tabular-nums">
                           {formatItemPriceDisplay(item)}
                         </p>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-text-muted">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-text-muted">
                           <StarRating value={item.ratingAvg || 0} count={item.ratingCount || 0} size="sm" />
                           {item.serves && (
                             <span className="inline-flex items-center gap-1">
@@ -406,22 +421,26 @@ export default function MenuManagerPage() {
                               Serves {item.serves}
                             </span>
                           )}
-                          {Array.isArray(item.variants) && item.variants.length > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-sm bg-brand-soft text-brand-strong font-bold">
-                              {item.variants.length} options
-                            </span>
-                          )}
                         </div>
-                      </div>
-                    </button>
+                      </button>
 
-                    <Switch
-                      checked={item.isAvailable}
-                      onChange={(checked) =>
-                        toggleMutation.mutate({ id: item._id, isAvailable: checked })
-                      }
-                      label={t('menuMgr.available')}
-                    />
+                      <div className="pt-2.5 border-t border-divider flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[11px] font-bold ${
+                            item.isAvailable ? 'text-success' : 'text-text-muted'
+                          }`}
+                        >
+                          {item.isAvailable ? 'Available' : 'Sold out'}
+                        </span>
+                        <Switch
+                          checked={item.isAvailable}
+                          onChange={(checked) =>
+                            toggleMutation.mutate({ id: item._id, isAvailable: checked })
+                          }
+                          label=""
+                        />
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -444,7 +463,7 @@ export default function MenuManagerPage() {
           )}
 
           <ImageUploadField
-            label="Dish Photo (Cloudinary)"
+            label="Dish Photo"
             value={form.imageUrl}
             onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
             folder="items"
