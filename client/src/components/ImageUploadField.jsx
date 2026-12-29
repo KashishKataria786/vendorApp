@@ -71,6 +71,7 @@ export function ImageUploadField({
 
         <div className="flex-1 min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
+            {/* Upload Image button temporarily disabled
             <input
               ref={fileRef}
               type="file"
@@ -91,6 +92,7 @@ export function ImageUploadField({
               )}
               <span>{uploading ? 'Uploading...' : 'Upload Image'}</span>
             </button>
+            */}
 
             {value && (
               <button

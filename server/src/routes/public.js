@@ -80,7 +80,11 @@ router.get('/vendors', async (_req, res, next) => {
       .limit(24);
 
     const vendorIds = vendors.map((v) => v._id);
-    const items = await MenuItem.find({ vendorId: { $in: vendorIds }, isAvailable: true })
+    const items = await MenuItem.find({
+      vendorId: { $in: vendorIds },
+      isAvailable: true,
+      isHidden: { $ne: true },
+    })
       .sort({ sortOrder: 1 })
       .select('vendorId name price category emoji imageUrl');
 
@@ -123,7 +127,7 @@ router.get('/vendors/:slug', validate({ params: slugParam }), async (req, res, n
       throw new AppError(404, 'NOT_FOUND', 'Stall not found.');
     }
 
-    const items = await MenuItem.find({ vendorId: vendor._id })
+    const items = await MenuItem.find({ vendorId: vendor._id, isHidden: { $ne: true } })
       .sort({ sortOrder: 1, createdAt: 1 })
       .select('name price category emoji imageUrl dietType serves variants ratingAvg ratingCount isAvailable sortOrder');
 

@@ -43,6 +43,7 @@ const createItemSchema = z.object({
   serves: z.string().trim().max(24).optional().default(''),
   variants: z.array(variantSchema).max(6).optional().default([]),
   isAvailable: z.boolean().optional().default(true),
+  isHidden: z.boolean().optional().default(false),
   sortOrder: z.number().int().optional(),
 });
 
@@ -61,6 +62,7 @@ const updateItemSchema = z.object({
   serves: z.string().trim().max(24).optional(),
   variants: z.array(variantSchema).max(6).optional(),
   isAvailable: z.boolean().optional(),
+  isHidden: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
 });
 
@@ -97,6 +99,7 @@ router.post('/', validate({ body: createItemSchema }), async (req, res, next) =>
       serves: req.body.serves || '',
       variants,
       isAvailable: req.body.isAvailable,
+      isHidden: req.body.isHidden,
       sortOrder,
     });
 

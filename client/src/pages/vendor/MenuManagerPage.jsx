@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Users, UtensilsCrossed, X } from 'lucide-react';
+import { Eye, EyeOff, Plus, Trash2, Users, UtensilsCrossed, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { useAuthStore } from '../../store/authStore.js';
@@ -64,6 +64,7 @@ const EMPTY_FORM = {
   serves: '',
   variants: [],
   isAvailable: true,
+  isHidden: false,
 };
 
 function formatItemPriceDisplay(item) {
@@ -125,6 +126,36 @@ export default function MenuManagerPage() {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['vendor-menu'] });
+      queryClient.invalidateQueries({ queryKey: ['public-vendor', vendor?.slug] });
+    },
+  });
+
+  const toggleHideMutation = useMutation({
+    mutationFn: ({ id, isHidden }) =>
+      apiFetch(`/api/menu/${id}`, {
+        method: 'PATCH',
+        auth: true,
+        body: { isHidden },
+      }),
+    onMutate: async ({ id, isHidden }) => {
+      await queryClient.cancelQueries({ queryKey: ['vendor-menu'] });
+      const prev = queryClient.getQueryData(['vendor-menu']);
+      queryClient.setQueryData(['vendor-menu'], (old) => ({
+        ...old,
+        items: (old?.items || []).map((it) => (it._id === id ? { ...it, isHidden } : it)),
+      }));
+      return { prev };
+    },
+    onError: (err, _vars, ctx) => {
+      if (ctx?.prev) queryClient.setQueryData(['vendor-menu'], ctx.prev);
+      setToast(err.message);
+    },
+    onSuccess: (_data, { isHidden }) => {
+      setToast(isHidden ? 'Dish hidden from customer menu' : 'Dish visible on customer menu');
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['vendor-menu'] });
+      queryClient.invalidateQueries({ queryKey: ['public-vendor', vendor?.slug] });
     },
   });
 
@@ -140,6 +171,7 @@ export default function MenuManagerPage() {
         serves: payload.serves,
         variants: payload.variants,
         isAvailable: payload.isAvailable,
+        isHidden: payload.isHidden,
       };
       if (payload.id) {
         return apiFetch(`/api/menu/${payload.id}`, {
@@ -198,6 +230,7 @@ export default function MenuManagerPage() {
               price: String(v.price),
             })),
             isAvailable: true,
+            isHidden: false,
           }
         : EMPTY_FORM
     );
@@ -220,6 +253,7 @@ export default function MenuManagerPage() {
         price: String(v.price),
       })),
       isAvailable: item.isAvailable,
+      isHidden: Boolean(item.isHidden),
     });
     setSheetOpen(true);
   }
@@ -297,6 +331,7 @@ export default function MenuManagerPage() {
       serves: form.serves.trim(),
       variants: cleanedVariants,
       isAvailable: form.isAvailable,
+      isHidden: form.isHidden,
     });
   }
 
@@ -380,11 +415,16 @@ export default function MenuManagerPage() {
                       ) : (
                         <span aria-hidden="true">{item.emoji}</span>
                       )}
-                      {!item.isAvailable && (
+                      {item.isHidden ? (
+                        <span className="absolute inset-0 bg-black/55 flex items-center justify-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-white">
+                          <EyeOff className="w-4 h-4" />
+                          <span>Hidden</span>
+                        </span>
+                      ) : !item.isAvailable ? (
                         <span className="absolute inset-0 bg-black/45 flex items-center justify-center text-xs font-extrabold uppercase tracking-wider text-white">
                           Sold Out
                         </span>
-                      )}
+                      ) : null}
                       {Array.isArray(item.variants) && item.variants.length > 0 && (
                         <span className="absolute top-2 right-2 px-2 py-0.5 rounded-pill bg-surface/95 border border-border text-[10px] font-bold text-brand-strong shadow-card">
                           {item.variants.length} options
@@ -425,20 +465,46 @@ export default function MenuManagerPage() {
                       </button>
 
                       <div className="pt-2.5 border-t border-divider flex items-center justify-between gap-2">
-                        <span
-                          className={`text-[11px] font-bold ${
-                            item.isAvailable ? 'text-success' : 'text-text-muted'
-                          }`}
-                        >
-                          {item.isAvailable ? 'Available' : 'Sold out'}
-                        </span>
-                        <Switch
-                          checked={item.isAvailable}
-                          onChange={(checked) =>
-                            toggleMutation.mutate({ id: item._id, isAvailable: checked })
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleHideMutation.mutate({ id: item._id, isHidden: !item.isHidden })
                           }
-                          label=""
-                        />
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-bold cursor-pointer transition-colors ${
+                            item.isHidden
+                              ? 'bg-brand-soft border-brand/40 text-brand-strong hover:bg-brand/15'
+                              : 'bg-surface border-border text-text-secondary hover:text-text-primary hover:border-border-strong'
+                          }`}
+                          title={item.isHidden ? 'Show dish on customer menu' : 'Hide dish from customer menu'}
+                        >
+                          {item.isHidden ? (
+                            <>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Show</span>
+                            </>
+                          ) : (
+                            <>
+                              <EyeOff className="w-3.5 h-3.5" />
+                              <span>Hide</span>
+                            </>
+                          )}
+                        </button>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[11px] font-bold ${
+                              item.isAvailable ? 'text-success' : 'text-text-muted'
+                            }`}
+                          >
+                            {item.isAvailable ? 'Available' : 'Sold out'}
+                          </span>
+                          <Switch
+                            checked={item.isAvailable}
+                            onChange={(checked) =>
+                              toggleMutation.mutate({ id: item._id, isAvailable: checked })
+                            }
+                            label=""
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>

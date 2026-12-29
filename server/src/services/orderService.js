@@ -51,9 +51,9 @@ export async function createPublicOrder(slug, payload) {
 
   for (const { menuItemId, variantLabel, qty } of lineMap.values()) {
     const dbItem = dbMap.get(menuItemId);
-    if (!dbItem || !dbItem.isAvailable) {
+    if (!dbItem || !dbItem.isAvailable || dbItem.isHidden) {
       const label = dbItem ? dbItem.name : 'An item in your cart';
-      throw new AppError(400, 'ITEM_UNAVAILABLE', `${label} just sold out.`);
+      throw new AppError(400, 'ITEM_UNAVAILABLE', `${label} is not available right now.`);
     }
 
     let resolvedPrice = dbItem.price;
