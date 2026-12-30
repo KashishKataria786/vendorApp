@@ -1,5 +1,5 @@
 import { Vendor } from '../models/Vendor.js';
-import { getShopAvailability } from '../utils/time.js';
+import { getShopAvailability, isManualCloseActive } from '../utils/time.js';
 
 const CHECK_INTERVAL_MS = 30_000;
 
@@ -9,6 +9,7 @@ export function emitVendorStatus(io, vendor, availability) {
     slug: vendor.slug,
     isOpen: availability.isOpenNow,
     isScheduledClosed: availability.isScheduledClosed,
+    isManualCloseOverride: Boolean(availability.isManualCloseOverride),
     scheduleEnabled: availability.scheduleEnabled,
     nextOpenLabel: availability.nextOpenLabel,
     openTime: availability.openTime,
@@ -22,17 +23,33 @@ export function emitVendorStatus(io, vendor, availability) {
 export async function syncScheduledVendors(io) {
   const now = new Date();
   const scheduled = await Vendor.find({ scheduleEnabled: true }).select(
-    '_id slug isOpen scheduleEnabled openDays openTime closeTime'
+    '_id slug isOpen scheduleEnabled manualCloseUntil openDays openTime closeTime'
   );
 
   for (const vendor of scheduled) {
+    // Respect manual early closing until the current scheduled shift ends
+    const manualActive = isManualCloseActive(vendor, now);
+    if (!vendor.isOpen && manualActive) {
+      continue;
+    }
+
+    const update = {};
+    if (vendor.manualCloseUntil && !manualActive) {
+      vendor.manualCloseUntil = null;
+      update.manualCloseUntil = null;
+    }
+
     const availability = getShopAvailability(vendor, now);
-    if (Boolean(vendor.isOpen) !== availability.isOpenNow) {
-      await Vendor.updateOne(
-        { _id: vendor._id },
-        { $set: { isOpen: availability.isOpenNow } }
-      );
+    const shouldEmit = Boolean(vendor.isOpen) !== availability.isOpenNow;
+    if (shouldEmit) {
+      update.isOpen = availability.isOpenNow;
       vendor.isOpen = availability.isOpenNow;
+    }
+
+    if (Object.keys(update).length > 0) {
+      await Vendor.updateOne({ _id: vendor._id }, { $set: update });
+    }
+    if (shouldEmit) {
       emitVendorStatus(io, vendor, availability);
     }
   }

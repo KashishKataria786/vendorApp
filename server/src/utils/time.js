@@ -127,6 +127,33 @@ export function isWithinSchedule(vendor, now = new Date()) {
   );
 }
 
+export function getCurrentWindowEnd(vendor, now = new Date()) {
+  if (!isWithinSchedule(vendor, now)) return null;
+
+  const openMin = parseTimeToMinutes(vendor.openTime || '09:00', 9 * 60);
+  const closeMin = parseTimeToMinutes(vendor.closeTime || '21:00', 21 * 60);
+  const { minutes } = getIstWeekdayAndMinutes(now);
+
+  // Minutes remaining until the current open window ends
+  let minsUntilEnd;
+  if (openMin === closeMin) {
+    minsUntilEnd = 24 * 60 - minutes;
+  } else if (openMin < closeMin) {
+    minsUntilEnd = closeMin - minutes;
+  } else {
+    // Overnight window: either before midnight or after midnight
+    minsUntilEnd = minutes >= openMin ? 24 * 60 - minutes + closeMin : closeMin - minutes;
+  }
+
+  return new Date(now.getTime() + minsUntilEnd * 60_000);
+}
+
+export function isManualCloseActive(vendor, now = new Date()) {
+  if (!vendor?.manualCloseUntil) return false;
+  const until = new Date(vendor.manualCloseUntil);
+  return !Number.isNaN(until.getTime()) && now < until;
+}
+
 export function getShopAvailability(vendor, now = new Date()) {
   const scheduleEnabled = Boolean(vendor.scheduleEnabled);
   const openDays = Array.isArray(vendor.openDays)
@@ -136,10 +163,13 @@ export function getShopAvailability(vendor, now = new Date()) {
   const closeTime = vendor.closeTime || '21:00';
 
   if (scheduleEnabled) {
-    const isOpenNow = isWithinSchedule(vendor, now);
+    const manualClosed = !vendor.isOpen && isManualCloseActive(vendor, now);
+    const withinSchedule = isWithinSchedule(vendor, now);
+    const isOpenNow = manualClosed ? false : withinSchedule;
     return {
       isOpenNow,
       isScheduledClosed: !isOpenNow,
+      isManualCloseOverride: manualClosed,
       nextOpenLabel: isOpenNow ? null : findNextOpenLabel(vendor, now),
       openTime,
       closeTime,
@@ -151,6 +181,7 @@ export function getShopAvailability(vendor, now = new Date()) {
   return {
     isOpenNow: Boolean(vendor.isOpen),
     isScheduledClosed: false,
+    isManualCloseOverride: false,
     nextOpenLabel: null,
     openTime,
     closeTime,

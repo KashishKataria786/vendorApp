@@ -25,6 +25,7 @@ const vendorSchema = new mongoose.Schema({
   },
   isOpen: { type: Boolean, default: true },
   scheduleEnabled: { type: Boolean, default: false },
+  manualCloseUntil: { type: Date, default: null },
   openDays: { type: [Number], default: [0, 1, 2, 3, 4, 5, 6] },
   openTime: { type: String, default: '09:00', trim: true },
   closeTime: { type: String, default: '21:00', trim: true },
