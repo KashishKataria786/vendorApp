@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
+  Bell,
   ClipboardList,
   ExternalLink,
   History,
@@ -11,9 +13,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   QrCode,
+  Radio,
   Settings,
   Sun,
   UtensilsCrossed,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore.js';
@@ -22,17 +26,50 @@ import { apiFetch } from '../../lib/api.js';
 import { applyCustomTheme } from '../../lib/themes.js';
 import { useT } from '../../i18n/index.js';
 import { BRAND } from '../../config/brand.js';
+import { VendorLiveProvider, useVendorLive } from '../../context/VendorLiveContext.jsx';
 import { LangToggle } from '../../components/LangToggle.jsx';
 import { BrandMark } from '../../components/BrandMark.jsx';
 import { VendorSettingsModal } from '../../components/VendorSettingsModal.jsx';
 import { Toast } from '../../components/ui/Toast.jsx';
 
 export default function VendorLayout() {
+  return (
+    <VendorLiveProvider>
+      <VendorLayoutInner />
+    </VendorLiveProvider>
+  );
+}
+
+function VendorLayoutInner() {
   const { token, vendor, setVendor, logout } = useAuthStore();
   const { theme, setTheme, setCustomTheme } = usePrefsStore();
   const { t } = useT(vendor?.language);
   const navigate = useNavigate();
   const location = useLocation();
+  const {
+    connected,
+    audioUnlocked,
+    soundEnabled,
+    ringingIds,
+    latestAlertOrder,
+    stopRinging,
+    enableSound,
+  } = useVendorLive();
+
+  const { data: ordersData } = useQuery({
+    queryKey: ['vendor-orders-today'],
+    queryFn: () => apiFetch('/api/orders', { auth: true }),
+    enabled: Boolean(token),
+  });
+
+  const newOrdersCount = (ordersData?.orders || []).filter((o) => o.status === 'new').length;
+
+  useEffect(() => {
+    document.title = newOrdersCount > 0 ? `(${newOrdersCount}) ${BRAND.name}` : BRAND.name;
+    return () => {
+      document.title = BRAND.name;
+    };
+  }, [newOrdersCount]);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -99,6 +136,7 @@ export default function VendorLayout() {
   }
 
   function handleLogout() {
+    stopRinging();
     logout();
     navigate('/login', { replace: true });
   }
@@ -268,6 +306,18 @@ export default function VendorLayout() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`hidden sm:inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-pill border text-[11px] font-bold uppercase tracking-wider ${
+                connected
+                  ? 'bg-success-soft text-success border-success/40'
+                  : 'bg-warning-soft text-warning border-warning/40'
+              }`}
+              title={connected ? t('order.live') : t('order.reconnecting')}
+            >
+              <Radio className="w-3 h-3" aria-hidden="true" />
+              <span>{connected ? t('order.live') : t('order.reconnecting')}</span>
+            </span>
+
             <button
               type="button"
               onClick={toggleOpen}
@@ -302,7 +352,43 @@ export default function VendorLayout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-content w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 max-w-content w-full mx-auto space-y-4">
+          {ringingIds.size > 0 && location.pathname !== '/dashboard' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-brand text-text-on-brand border border-brand-strong shadow-elevated new-order-pulse print:hidden">
+              <Link
+                to="/dashboard"
+                className="font-extrabold text-xs sm:text-sm uppercase tracking-wider underline-offset-2 hover:underline flex items-center gap-2"
+              >
+                <Bell className="w-4 h-4 shrink-0" />
+                <span>
+                  {latestAlertOrder?.tokenNumber
+                    ? `New Order #${latestAlertOrder.tokenNumber} received`
+                    : `${ringingIds.size} new order(s) waiting`}{' '}
+                  — View Orders
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={stopRinging}
+                className="min-h-[36px] px-3 rounded-md bg-white/20 hover:bg-white/30 text-white font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <VolumeX className="w-4 h-4" />
+                <span>Stop</span>
+              </button>
+            </div>
+          )}
+
+          {soundEnabled && !audioUnlocked && location.pathname !== '/dashboard' && (
+            <button
+              type="button"
+              onClick={enableSound}
+              className="w-full min-h-[40px] px-4 py-2 rounded-md bg-warning-soft text-warning border border-warning font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer print:hidden"
+            >
+              <Bell className="w-4 h-4" />
+              <span>{t('vendor.soundBanner')}</span>
+            </button>
+          )}
+
           <Outlet />
         </main>
       </div>

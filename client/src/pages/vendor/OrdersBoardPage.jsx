@@ -1,21 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, ChevronDown, ChevronUp, ClipboardList, Radio, VolumeX } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { formatClockTime } from '../../lib/time.js';
-import { createVendorSocket } from '../../lib/socket.js';
-import {
-  playOrderChime,
-  startLoopingAlert,
-  stopLoopingAlert,
-  unlockAudio,
-} from '../../lib/sound.js';
-import { acquireWakeLock, releaseWakeLock } from '../../lib/wakeLock.js';
-import { requestNotificationPermission, showSystemNotification } from '../../lib/notifications.js';
 import { useAuthStore } from '../../store/authStore.js';
-import { usePrefsStore } from '../../store/prefsStore.js';
-import { BRAND } from '../../config/brand.js';
+import { useVendorLive } from '../../context/VendorLiveContext.jsx';
 import { useT } from '../../i18n/index.js';
 import { OrderCard } from '../../components/OrderCard.jsx';
 import { SoundPicker } from '../../components/SoundPicker.jsx';
@@ -28,54 +18,27 @@ import { Toast } from '../../components/ui/Toast.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 
 export default function OrdersBoardPage() {
-  const { token, vendor } = useAuthStore();
+  const { vendor } = useAuthStore();
   const { t } = useT(vendor?.language);
   const queryClient = useQueryClient();
 
-  const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const soundEnabled = usePrefsStore((s) => s.vendorSoundEnabled);
-  const setSoundEnabled = usePrefsStore((s) => s.setVendorSoundEnabled);
-  const soundEffect = usePrefsStore((s) => s.vendorSoundEffect);
-  const setSoundEffect = usePrefsStore((s) => s.setVendorSoundEffect);
-  const [connected, setConnected] = useState(false);
+  const {
+    connected,
+    audioUnlocked,
+    soundEnabled,
+    soundEffect,
+    ringingIds,
+    stopRinging,
+    enableSound,
+    toggleSound,
+    selectSound,
+  } = useVendorLive();
+
   const [activeTab, setActiveTab] = useState('new');
-  const [ringingIds, setRingingIds] = useState(() => new Set());
   const [cancelTarget, setCancelTarget] = useState(null);
   const [showFinished, setShowFinished] = useState(false);
   const [toast, setToast] = useState('');
   const [, setTick] = useState(0);
-
-  const soundEnabledRef = useRef(soundEnabled);
-  soundEnabledRef.current = soundEnabled;
-  const soundEffectRef = useRef(soundEffect);
-  soundEffectRef.current = soundEffect;
-  const pendingRingRef = useRef(false);
-
-  // Always keep sound ON by default and auto-unlock on first user gesture
-  useEffect(() => {
-    let active = true;
-    const tryUnlock = async () => {
-      if (!soundEnabledRef.current) return;
-      const ok = await unlockAudio();
-      if (active && ok) setAudioUnlocked(true);
-      if (active && pendingRingRef.current && soundEnabledRef.current) {
-        const played = await startLoopingAlert(soundEffectRef.current, {
-          title: 'New Order Received',
-          artist: vendor?.stallName || BRAND.name,
-          onStop: () => setRingingIds(new Set()),
-        });
-        if (played) pendingRingRef.current = false;
-      }
-    };
-    tryUnlock();
-    window.addEventListener('pointerdown', tryUnlock, { passive: true });
-    window.addEventListener('keydown', tryUnlock, { passive: true });
-    return () => {
-      active = false;
-      window.removeEventListener('pointerdown', tryUnlock);
-      window.removeEventListener('keydown', tryUnlock);
-    };
-  }, [vendor?.stallName]);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['vendor-orders-today'],
@@ -88,84 +51,6 @@ export default function OrdersBoardPage() {
     const id = setInterval(() => setTick((n) => n + 1), 30000);
     return () => clearInterval(id);
   }, []);
-
-  useEffect(() => {
-    acquireWakeLock();
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        acquireWakeLock();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      releaseWakeLock();
-    };
-  }, []);
-
-  function stopRinging() {
-    pendingRingRef.current = false;
-    stopLoopingAlert();
-    setRingingIds(new Set());
-  }
-
-  async function startRinging(orderId) {
-    setRingingIds((prev) => new Set([...prev, orderId]));
-    if (!soundEnabledRef.current) return;
-
-    const played = await startLoopingAlert(soundEffectRef.current, {
-      title: 'New Order Received',
-      artist: vendor?.stallName || BRAND.name,
-      onStop: () => setRingingIds(new Set()),
-    });
-    if (!played) {
-      pendingRingRef.current = true;
-    }
-  }
-
-  useEffect(() => () => stopRinging(), []);
-
-  useEffect(() => {
-    if (!token) return;
-    const socket = createVendorSocket(token);
-
-    socket.on('connect', () => {
-      setConnected(true);
-      refetch();
-    });
-
-    socket.on('disconnect', () => {
-      setConnected(false);
-    });
-
-    socket.on('order:new', (order) => {
-      queryClient.setQueryData(['vendor-orders-today'], (old) => {
-        const list = old?.orders || [];
-        if (list.some((o) => o._id === order._id)) return old;
-        return { ...old, orders: [order, ...list] };
-      });
-      startRinging(order._id);
-      showSystemNotification(`New Order #${order.tokenNumber}`, {
-        body: `${order.items?.length || 0} item(s) • ₹${order.total}`,
-        tag: `order-new-${order._id}`,
-        url: '/dashboard',
-      });
-    });
-
-    socket.on('order:updated', (order) => {
-      queryClient.setQueryData(['vendor-orders-today'], (old) => {
-        const list = old?.orders || [];
-        return {
-          ...old,
-          orders: list.map((o) => (o._id === order._id ? order : o)),
-        };
-      });
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [token, queryClient, refetch]);
 
   const grouped = useMemo(() => {
     const res = { new: [], preparing: [], ready: [], finished: [] };
@@ -185,14 +70,6 @@ export default function OrdersBoardPage() {
         .reduce((sum, o) => sum + (o.total || 0), 0),
     [orders]
   );
-
-  useEffect(() => {
-    const count = grouped.new.length;
-    document.title = count > 0 ? `(${count}) ${BRAND.name}` : BRAND.name;
-    return () => {
-      document.title = BRAND.name;
-    };
-  }, [grouped.new.length]);
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }) =>
@@ -226,25 +103,6 @@ export default function OrdersBoardPage() {
     },
     onError: (err) => setToast(err.message),
   });
-
-  async function handleEnableSound() {
-    setSoundEnabled(true);
-    requestNotificationPermission();
-    const ok = await unlockAudio();
-    if (ok) {
-      setAudioUnlocked(true);
-      if (ringingIds.size > 0 || pendingRingRef.current) {
-        pendingRingRef.current = false;
-        await startLoopingAlert(soundEffectRef.current, {
-          title: 'New Order Received',
-          artist: vendor?.stallName || BRAND.name,
-          onStop: () => setRingingIds(new Set()),
-        });
-      } else {
-        playOrderChime(soundEffectRef.current);
-      }
-    }
-  }
 
   function renderColumn(list) {
     if (list.length === 0) {
@@ -299,25 +157,9 @@ export default function OrdersBoardPage() {
 
         <SoundPicker
           enabled={soundEnabled}
-          onToggleEnabled={async (next) => {
-            if (!next) {
-              setSoundEnabled(false);
-              stopRinging();
-            } else {
-              await handleEnableSound();
-            }
-          }}
+          onToggleEnabled={toggleSound}
           soundEffect={soundEffect}
-          onSelectSound={(nextId) => {
-            setSoundEffect(nextId);
-            if (ringingIds.size > 0 && soundEnabledRef.current) {
-              startLoopingAlert(nextId, {
-                title: 'New Order Received',
-                artist: vendor?.stallName || BRAND.name,
-                onStop: () => setRingingIds(new Set()),
-              });
-            }
-          }}
+          onSelectSound={selectSound}
           label="Order Alert Sound"
         />
       </div>
@@ -344,7 +186,7 @@ export default function OrdersBoardPage() {
       {soundEnabled && !audioUnlocked && (
         <button
           type="button"
-          onClick={handleEnableSound}
+          onClick={enableSound}
           className="w-full min-h-[44px] px-4 py-2 rounded-md bg-warning-soft text-warning border border-warning font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
         >
           <Bell className="w-4 h-4" />

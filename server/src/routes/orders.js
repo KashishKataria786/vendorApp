@@ -52,6 +52,7 @@ function emitOrderEvents(req, order) {
   io.to(`vendor:${order.vendorId}`).emit('order:updated', order);
   io.to(`order:${order.publicId}`).emit('order:status', {
     publicId: order.publicId,
+    tokenNumber: order.tokenNumber,
     status: order.status,
     paymentStatus: order.paymentStatus,
     updatedAt: new Date().toISOString(),

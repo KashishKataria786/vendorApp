@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuth } from '@clerk/react';
 import { useAuthStore } from './store/authStore.js';
 import { apiFetch, setAuthTokenGetter } from './lib/api.js';
+import { CustomerLiveProvider } from './context/CustomerLiveContext.jsx';
 import { PageLoader } from './components/ui/Spinner.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import LandingPage from './pages/LandingPage.jsx';
@@ -93,45 +94,47 @@ export default function App({ clerkEnabled = false }) {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          {clerkEnabled && <ClerkAuthSync />}
-          <Suspense
-            fallback={
-              <div className="min-h-dvh bg-background flex items-center justify-center">
-                <PageLoader label="Loading Nukkad..." />
-              </div>
-            }
-          >
-            <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/v/:slug" element={<MenuPage />} />
-              <Route path="/order/:publicId" element={<TrackOrderPage />} />
-              <Route path="/login/*" element={<LoginPage clerkEnabled={clerkEnabled} />} />
-              <Route path="/register/*" element={<RegisterPage clerkEnabled={clerkEnabled} />} />
-              <Route
-                path="/onboarding"
-                element={
-                  <ProtectedRoute clerkEnabled={clerkEnabled}>
-                    <OnboardingPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <ProtectedRoute clerkEnabled={clerkEnabled}>
-                    <VendorLayout />
-                  </ProtectedRoute>
-                }
-              >
-                <Route index element={<OrdersBoardPage />} />
-                <Route path="menu" element={<MenuManagerPage />} />
-                <Route path="today" element={<TodayStatsPage />} />
-                <Route path="history" element={<HistoryPage />} />
-                <Route path="qr" element={<QrPosterPage />} />
-              </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
+          <CustomerLiveProvider>
+            {clerkEnabled && <ClerkAuthSync />}
+            <Suspense
+              fallback={
+                <div className="min-h-dvh bg-background flex items-center justify-center">
+                  <PageLoader label="Loading Nukkad..." />
+                </div>
+              }
+            >
+              <Routes>
+                <Route path="/" element={<LandingPage />} />
+                <Route path="/v/:slug" element={<MenuPage />} />
+                <Route path="/order/:publicId" element={<TrackOrderPage />} />
+                <Route path="/login/*" element={<LoginPage clerkEnabled={clerkEnabled} />} />
+                <Route path="/register/*" element={<RegisterPage clerkEnabled={clerkEnabled} />} />
+                <Route
+                  path="/onboarding"
+                  element={
+                    <ProtectedRoute clerkEnabled={clerkEnabled}>
+                      <OnboardingPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <ProtectedRoute clerkEnabled={clerkEnabled}>
+                      <VendorLayout />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route index element={<OrdersBoardPage />} />
+                  <Route path="menu" element={<MenuManagerPage />} />
+                  <Route path="today" element={<TodayStatsPage />} />
+                  <Route path="history" element={<HistoryPage />} />
+                  <Route path="qr" element={<QrPosterPage />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </CustomerLiveProvider>
         </BrowserRouter>
       </QueryClientProvider>
     </ErrorBoundary>

@@ -254,6 +254,7 @@ export async function startLoopingAlert(soundId = 'chime', { title, artist, onSt
   }
 
   el.loop = true;
+  el.volume = 1;
   setupMediaSession(title, artist);
 
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -265,6 +266,12 @@ export async function startLoopingAlert(soundId = 'chime', { title, artist, onSt
         navigator.vibrate([250, 120, 250]);
       }
     }, 3000);
+  }
+
+  try {
+    el.currentTime = 0;
+  } catch {
+    // ignore seek before ready
   }
 
   try {

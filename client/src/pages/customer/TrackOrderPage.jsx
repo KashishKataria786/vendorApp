@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -18,16 +18,9 @@ import {
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { applyCustomTheme } from '../../lib/themes.js';
-import { createPublicSocket } from '../../lib/socket.js';
-import {
-  startLoopingAlert,
-  stopLoopingAlert,
-  unlockAudio,
-} from '../../lib/sound.js';
-import { requestNotificationPermission, showSystemNotification } from '../../lib/notifications.js';
 import { buildUpiAppLink, buildUpiLink, UPI_APPS } from '../../lib/upi.js';
 import { loadRecentOrders } from '../../store/cartStore.js';
-import { usePrefsStore } from '../../store/prefsStore.js';
+import { useCustomerLive } from '../../context/CustomerLiveContext.jsx';
 import { useT } from '../../i18n/index.js';
 import { TokenTicket } from '../../components/TokenTicket.jsx';
 import { ShutterHeader } from '../../components/ShutterHeader.jsx';
@@ -51,62 +44,22 @@ const STEP_INDEX = { new: 0, preparing: 1, ready: 2, done: 3 };
 export default function TrackOrderPage() {
   const { publicId } = useParams();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [connected, setConnected] = useState(false);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
-  const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [isRinging, setIsRinging] = useState(false);
   const [reviewItem, setReviewItem] = useState(null);
-  const soundEnabled = usePrefsStore((s) => s.customerSoundEnabled);
-  const setSoundEnabled = usePrefsStore((s) => s.setCustomerSoundEnabled);
-  const soundEffect = usePrefsStore((s) => s.customerSoundEffect);
-  const setSoundEffect = usePrefsStore((s) => s.setCustomerSoundEffect);
-  const notifiedReadyRef = useRef(false);
-  const pendingReadySoundRef = useRef(false);
-  const soundEnabledRef = useRef(soundEnabled);
-  soundEnabledRef.current = soundEnabled;
-  const soundEffectRef = useRef(soundEffect);
-  soundEffectRef.current = soundEffect;
-  const orderInfoRef = useRef({ tokenNumber: '', stallName: '' });
 
-  function stopCustomerAlert() {
-    pendingReadySoundRef.current = false;
-    stopLoopingAlert();
-    setIsRinging(false);
-  }
-
-  // Always allow sound ON by default; auto-unlock on first user gesture
-  useEffect(() => {
-    let active = true;
-    const tryUnlock = async () => {
-      if (!soundEnabledRef.current) return;
-      const ok = await unlockAudio();
-      if (active && ok) {
-        setAudioUnlocked(true);
-        if (pendingReadySoundRef.current) {
-          const played = await startLoopingAlert(soundEffectRef.current, {
-            title: `Token #${orderInfoRef.current.tokenNumber} Ready`,
-            artist: orderInfoRef.current.stallName || 'Nukkad',
-            onStop: () => setIsRinging(false),
-          });
-          if (played) {
-            pendingReadySoundRef.current = false;
-            setIsRinging(true);
-          }
-        }
-      }
-    };
-    tryUnlock();
-    window.addEventListener('pointerdown', tryUnlock, { passive: true });
-    window.addEventListener('keydown', tryUnlock, { passive: true });
-    return () => {
-      active = false;
-      window.removeEventListener('pointerdown', tryUnlock);
-      window.removeEventListener('keydown', tryUnlock);
-    };
-  }, []);
-
-  useEffect(() => () => stopCustomerAlert(), []);
+  const {
+    connected,
+    audioUnlocked,
+    isRinging,
+    soundEnabled,
+    soundEffect,
+    watchOrder,
+    triggerReadyAlert,
+    stopCustomerAlert,
+    enableSound,
+    toggleSound,
+    selectSound,
+  } = useCustomerLive();
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['public-order', publicId],
@@ -125,68 +78,23 @@ export default function TrackOrderPage() {
 
   useEffect(() => {
     if (!publicId) return;
-    const socket = createPublicSocket();
-
-    socket.on('connect', () => {
-      setConnected(true);
-      socket.emit('order:watch', { publicId }, () => {});
-      refetch();
+    watchOrder(publicId, {
+      tokenNumber: order?.tokenNumber,
+      stallName: order?.stallName,
     });
-
-    socket.on('disconnect', () => {
-      setConnected(false);
-    });
-
-    socket.on('order:status', (payload) => {
-      if (payload?.publicId !== publicId) return;
-      queryClient.setQueryData(['public-order', publicId], (old) => {
-        if (!old?.order) return old;
-        return {
-          ...old,
-          order: {
-            ...old.order,
-            status: payload.status,
-            paymentStatus: payload.paymentStatus,
-          },
-        };
-      });
-    });
-
-    return () => {
-      socket.disconnect();
-    };
-  }, [publicId, queryClient, refetch]);
+  }, [publicId, order?.tokenNumber, order?.stallName, watchOrder]);
 
   useEffect(() => {
-    if (order) {
-      orderInfoRef.current = {
+    if (order?.status === 'ready') {
+      triggerReadyAlert({
+        publicId: order.publicId,
         tokenNumber: order.tokenNumber,
         stallName: order.stallName,
-      };
-    }
-    if (order?.status === 'ready' && !notifiedReadyRef.current) {
-      notifiedReadyRef.current = true;
-      setIsRinging(true);
-      showSystemNotification(`Token #${order.tokenNumber} is Ready!`, {
-        body: `Collect your order from ${order.stallName}.`,
-        tag: `order-ready-${order.publicId}`,
-        url: `/order/${order.publicId}`,
       });
-      if (soundEnabledRef.current) {
-        startLoopingAlert(soundEffectRef.current, {
-          title: `Token #${order.tokenNumber} Ready to Collect`,
-          artist: order.stallName || 'Nukkad',
-          onStop: () => setIsRinging(false),
-        }).then((played) => {
-          if (!played) {
-            pendingReadySoundRef.current = true;
-          }
-        });
-      }
     } else if (order?.status === 'done' || order?.status === 'cancelled') {
-      stopCustomerAlert();
+      stopCustomerAlert(order.publicId);
     }
-  }, [order?.status, order?.tokenNumber, order?.stallName]);
+  }, [order?.status, order?.publicId, order?.tokenNumber, order?.stallName, triggerReadyAlert, stopCustomerAlert]);
 
   if (isLoading) {
     return (
@@ -246,36 +154,9 @@ export default function TrackOrderPage() {
           <div className="flex items-center gap-2">
             <SoundPicker
               enabled={soundEnabled}
-              onToggleEnabled={async (next) => {
-                if (!next) {
-                  setSoundEnabled(false);
-                  stopCustomerAlert();
-                } else {
-                  setSoundEnabled(true);
-                  requestNotificationPermission();
-                  const ok = await unlockAudio();
-                  if (ok) setAudioUnlocked(true);
-                  if (order.status === 'ready') {
-                    setIsRinging(true);
-                    startLoopingAlert(soundEffectRef.current, {
-                      title: `Token #${order.tokenNumber} Ready to Collect`,
-                      artist: order.stallName || 'Nukkad',
-                      onStop: () => setIsRinging(false),
-                    });
-                  }
-                }
-              }}
+              onToggleEnabled={toggleSound}
               soundEffect={soundEffect}
-              onSelectSound={(nextId) => {
-                setSoundEffect(nextId);
-                if (isRinging && soundEnabledRef.current) {
-                  startLoopingAlert(nextId, {
-                    title: `Token #${order.tokenNumber} Ready to Collect`,
-                    artist: order.stallName || 'Nukkad',
-                    onStop: () => setIsRinging(false),
-                  });
-                }
-              }}
+              onSelectSound={selectSound}
               label="Ready Alert Sound"
               compact
             />
@@ -323,7 +204,7 @@ export default function TrackOrderPage() {
             {isRinging && (
               <button
                 type="button"
-                onClick={stopCustomerAlert}
+                onClick={() => stopCustomerAlert()}
                 className="w-full min-h-[52px] px-4 py-3 rounded-md bg-brand text-text-on-brand border border-brand-strong shadow-elevated font-extrabold text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer new-order-pulse"
               >
                 <VolumeX className="w-5 h-5" />
@@ -489,18 +370,7 @@ export default function TrackOrderPage() {
                 {order.status === 'ready' && soundEnabled && !audioUnlocked && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      const ok = await unlockAudio();
-                      if (ok) {
-                        setAudioUnlocked(true);
-                        setIsRinging(true);
-                        startLoopingAlert(soundEffectRef.current, {
-                          title: `Token #${order.tokenNumber} Ready to Collect`,
-                          artist: order.stallName || 'Nukkad',
-                          onStop: () => setIsRinging(false),
-                        });
-                      }
-                    }}
+                    onClick={enableSound}
                     className="w-full min-h-[44px] px-4 rounded-md bg-success-soft text-success border border-success/40 font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Bell className="w-4 h-4" />

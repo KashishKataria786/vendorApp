@@ -3,20 +3,24 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   Banknote,
+  Bell,
   CalendarClock,
   CheckCircle2,
   ExternalLink,
   Lock,
+  Radio,
   Search,
   ShoppingBag,
   Smartphone,
   Ticket,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api.js';
 import { formatRupees } from '../../lib/money.js';
 import { applyCustomTheme } from '../../lib/themes.js';
 import { useT } from '../../i18n/index.js';
+import { useCustomerLive } from '../../context/CustomerLiveContext.jsx';
 import {
   isValidCustomerName,
   isValidCustomerPhone,
@@ -42,6 +46,7 @@ import { CartBar } from '../../components/CartBar.jsx';
 import { BrandMark } from '../../components/BrandMark.jsx';
 import { DietMark } from '../../components/DietMark.jsx';
 import { DishReviewsSheet } from '../../components/DishReviewsSheet.jsx';
+import { SoundPicker } from '../../components/SoundPicker.jsx';
 
 export default function MenuPage() {
   const { slug } = useParams();
@@ -55,6 +60,22 @@ export default function MenuPage() {
     clearCart,
     syncWithMenu,
   } = useCartStore();
+
+  const {
+    connected: liveConnected,
+    audioUnlocked,
+    readyAlerts,
+    latestStatuses,
+    soundEnabled,
+    soundEffect,
+    connectPublic,
+    watchOrder,
+    triggerReadyAlert,
+    stopCustomerAlert,
+    enableSound,
+    toggleSound,
+    selectSound,
+  } = useCustomerLive();
 
   const savedCustomerName = useCustomerStore((s) => s.name);
   const savedCustomerPhone = useCustomerStore((s) => s.phone);
@@ -91,10 +112,18 @@ export default function MenuPage() {
   }, [savedCustomerName, savedCustomerPhone]);
 
   useEffect(() => {
+    connectPublic();
     initSlug(slug);
-    setRecentOrder(loadRecentOrder(slug));
-    setRecentOrders(loadRecentOrders(slug));
-  }, [slug, initSlug]);
+    const latest = loadRecentOrder(slug);
+    const list = loadRecentOrders(slug);
+    setRecentOrder(latest);
+    setRecentOrders(list);
+    for (const ord of list) {
+      if (ord?.publicId) {
+        watchOrder(ord.publicId, { tokenNumber: ord.tokenNumber });
+      }
+    }
+  }, [slug, initSlug, connectPublic, watchOrder]);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['public-vendor', slug],
@@ -117,12 +146,35 @@ export default function MenuPage() {
       .then((res) => {
         if (res?.order && !['done', 'cancelled'].includes(res.order.status)) {
           setRecentOrder(res.order);
+          watchOrder(res.order.publicId, {
+            tokenNumber: res.order.tokenNumber,
+            stallName: res.order.stallName,
+          });
+          if (res.order.status === 'ready') {
+            triggerReadyAlert({
+              publicId: res.order.publicId,
+              tokenNumber: res.order.tokenNumber,
+              stallName: res.order.stallName,
+            });
+          }
         } else {
           setRecentOrder(null);
         }
       })
       .catch(() => {});
-  }, [recentOrder?.publicId]);
+  }, [recentOrder?.publicId, watchOrder, triggerReadyAlert]);
+
+  // Keep active recent order chip synced with live socket updates
+  useEffect(() => {
+    if (!recentOrder?.publicId) return;
+    const live = latestStatuses[recentOrder.publicId];
+    if (!live) return;
+    if (['done', 'cancelled'].includes(live.status)) {
+      setRecentOrder(null);
+    } else if (live.status !== recentOrder.status) {
+      setRecentOrder((prev) => (prev ? { ...prev, status: live.status, paymentStatus: live.paymentStatus } : prev));
+    }
+  }, [latestStatuses, recentOrder?.publicId, recentOrder?.status]);
 
   const categories = useMemo(() => {
     const seen = new Set();
@@ -261,6 +313,10 @@ export default function MenuPage() {
         tokenNumber: res.tokenNumber,
         status: res.status,
         total: res.total,
+      });
+      watchOrder(res.publicId, {
+        tokenNumber: res.tokenNumber,
+        stallName: vendor?.stallName,
       });
       setCartOpen(false);
       navigate(`/order/${res.publicId}`);
@@ -511,6 +567,31 @@ export default function MenuPage() {
         logoText={vendor.logoText}
         logoUrl={vendor.logoUrl}
         onOpenNav={() => setMobilePanelOpen(true)}
+        rightSlot={
+          <div className="flex items-center gap-2">
+            <SoundPicker
+              enabled={soundEnabled}
+              onToggleEnabled={toggleSound}
+              soundEffect={soundEffect}
+              onSelectSound={selectSound}
+              label="Ready Alert Sound"
+              compact
+            />
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-pill border text-[11px] font-bold uppercase tracking-wider ${
+                liveConnected
+                  ? 'bg-success-soft text-success border-success/40'
+                  : 'bg-warning-soft text-warning border-warning/40'
+              }`}
+              title={liveConnected ? t('order.live') : t('order.reconnecting')}
+            >
+              <Radio className="w-3 h-3" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {liveConnected ? t('order.live') : t('order.reconnecting')}
+              </span>
+            </span>
+          </div>
+        }
       />
 
       <div className="flex-1 max-w-content w-full mx-auto flex">
@@ -528,6 +609,42 @@ export default function MenuPage() {
 
         {/* Center Main Panel */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 pb-24 lg:pb-8 space-y-5">
+          {readyAlerts.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-brand text-text-on-brand border border-brand-strong shadow-elevated new-order-pulse">
+              <Link
+                to={`/order/${readyAlerts[0].publicId}`}
+                className="font-extrabold text-xs sm:text-sm uppercase tracking-wider hover:underline flex items-center gap-2"
+              >
+                <Bell className="w-4 h-4 shrink-0" />
+                <span>
+                  {readyAlerts[0].tokenNumber
+                    ? `Token #${readyAlerts[0].tokenNumber} is Ready!`
+                    : 'Your order is Ready!'}{' '}
+                  — View Order
+                </span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => stopCustomerAlert()}
+                className="min-h-[36px] px-3 rounded-md bg-white/20 hover:bg-white/30 text-white font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <VolumeX className="w-4 h-4" />
+                <span>Stop</span>
+              </button>
+            </div>
+          )}
+
+          {recentOrder && soundEnabled && !audioUnlocked && (
+            <button
+              type="button"
+              onClick={enableSound}
+              className="w-full min-h-[40px] px-4 py-2 rounded-md bg-warning-soft text-warning border border-warning font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Bell className="w-4 h-4" />
+              <span>Tap to enable ready alert sound</span>
+            </button>
+          )}
+
           {recentOrder && (
             <Link
               to={`/order/${recentOrder.publicId}`}
