@@ -8,6 +8,8 @@ import { requireAuth, requireClerkOrAuth } from '../middleware/auth.js';
 import { makeUniqueSlug } from '../utils/slug.js';
 import { validate } from '../middleware/validate.js';
 import { AppError } from '../middleware/error.js';
+import { getShopAvailability } from '../utils/time.js';
+import { emitVendorStatus } from '../services/shopScheduler.js';
 
 const router = Router();
 
@@ -128,6 +130,16 @@ router.get('/me', requireAuth, async (req, res, next) => {
     if (!vendor) {
       throw new AppError(404, 'NOT_FOUND', 'Vendor account not found.');
     }
+    if (vendor.scheduleEnabled) {
+      const availability = getShopAvailability(vendor);
+      if (Boolean(vendor.isOpen) !== availability.isOpenNow) {
+        vendor.isOpen = availability.isOpenNow;
+        await Vendor.updateOne(
+          { _id: vendor._id },
+          { $set: { isOpen: availability.isOpenNow } }
+        );
+      }
+    }
     res.json({ vendor: vendor.toPublicProfile() });
   } catch (err) {
     next(err);
@@ -170,6 +182,28 @@ router.patch('/me', requireAuth, validate({ body: updateVendorSchema }), async (
     if (!vendor) {
       throw new AppError(404, 'NOT_FOUND', 'Vendor account not found.');
     }
+
+    const scheduleChanged =
+      req.body.scheduleEnabled !== undefined ||
+      req.body.openDays !== undefined ||
+      req.body.openTime !== undefined ||
+      req.body.closeTime !== undefined;
+
+    if (vendor.scheduleEnabled && scheduleChanged) {
+      const availability = getShopAvailability(vendor);
+      if (Boolean(vendor.isOpen) !== availability.isOpenNow) {
+        vendor.isOpen = availability.isOpenNow;
+        await Vendor.updateOne(
+          { _id: vendor._id },
+          { $set: { isOpen: availability.isOpenNow } }
+        );
+      }
+      emitVendorStatus(req.app.get('io'), vendor, availability);
+    } else if (req.body.isOpen !== undefined) {
+      const availability = getShopAvailability(vendor);
+      emitVendorStatus(req.app.get('io'), vendor, availability);
+    }
+
     res.json({ vendor: vendor.toPublicProfile() });
   } catch (err) {
     next(err);

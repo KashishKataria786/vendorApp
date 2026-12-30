@@ -44,6 +44,16 @@ export function attachSockets(httpServer, app) {
         ack({ ok: false });
       }
     });
+
+    socket.on('shop:watch', (payload, ack) => {
+      const slug = payload?.slug;
+      if (typeof slug === 'string' && slug.length > 0 && slug.length <= 80) {
+        socket.join(`shop:${slug.toLowerCase()}`);
+        if (typeof ack === 'function') ack({ ok: true });
+      } else if (typeof ack === 'function') {
+        ack({ ok: false });
+      }
+    });
   });
 
   app.set('io', io);

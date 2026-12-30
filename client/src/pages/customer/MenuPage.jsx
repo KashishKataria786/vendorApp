@@ -69,6 +69,7 @@ export default function MenuPage() {
     soundEnabled,
     soundEffect,
     connectPublic,
+    watchShop,
     watchOrder,
     triggerReadyAlert,
     stopCustomerAlert,
@@ -113,6 +114,7 @@ export default function MenuPage() {
 
   useEffect(() => {
     connectPublic();
+    watchShop(slug);
     initSlug(slug);
     const latest = loadRecentOrder(slug);
     const list = loadRecentOrders(slug);
@@ -123,7 +125,7 @@ export default function MenuPage() {
         watchOrder(ord.publicId, { tokenNumber: ord.tokenNumber });
       }
     }
-  }, [slug, initSlug, connectPublic, watchOrder]);
+  }, [slug, initSlug, connectPublic, watchShop, watchOrder]);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['public-vendor', slug],

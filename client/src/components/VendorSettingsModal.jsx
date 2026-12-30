@@ -343,7 +343,7 @@ export function VendorSettingsModal({ open, onClose, onSaved }) {
                 <div>
                   <p className="text-xs font-bold text-text-primary">Schedule opening hours</p>
                   <p className="text-[11px] text-text-secondary">
-                    Shown to customers when closed. Manual Open always overrides these timings.
+                    Automatically opens and closes your shop at the scheduled times (IST).
                   </p>
                 </div>
                 <Switch

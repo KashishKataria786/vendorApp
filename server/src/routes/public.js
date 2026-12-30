@@ -96,24 +96,26 @@ router.get('/vendors', async (_req, res, next) => {
     }
 
     res.json({
-      vendors: vendors.map((v) => {
-        const vItems = itemsByVendor.get(String(v._id)) || [];
-        const categories = Array.from(new Set(vItems.map((i) => i.category || 'Menu')));
-        const coverImage =
-          v.heroBannerUrl || vItems.find((i) => i.imageUrl)?.imageUrl || '';
-        return {
-          ...pickPublicVendor(v),
-          itemCount: vItems.length,
-          categories,
-          coverImage,
-          sampleItems: vItems.slice(0, 3).map((i) => ({
-            name: i.name,
-            price: i.price,
-            emoji: i.emoji,
-            imageUrl: i.imageUrl || '',
-          })),
-        };
-      }),
+      vendors: vendors
+        .map((v) => {
+          const vItems = itemsByVendor.get(String(v._id)) || [];
+          const categories = Array.from(new Set(vItems.map((i) => i.category || 'Menu')));
+          const coverImage =
+            v.heroBannerUrl || vItems.find((i) => i.imageUrl)?.imageUrl || '';
+          return {
+            ...pickPublicVendor(v),
+            itemCount: vItems.length,
+            categories,
+            coverImage,
+            sampleItems: vItems.slice(0, 3).map((i) => ({
+              name: i.name,
+              price: i.price,
+              emoji: i.emoji,
+              imageUrl: i.imageUrl || '',
+            })),
+          };
+        })
+        .sort((a, b) => Number(Boolean(b.isOpen)) - Number(Boolean(a.isOpen))),
     });
   } catch (err) {
     next(err);

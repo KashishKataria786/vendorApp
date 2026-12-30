@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import { createApp } from './app.js';
 import { attachSockets } from './sockets/index.js';
+import { startShopScheduler } from './services/shopScheduler.js';
 
 let memoryServer = null;
 
@@ -33,13 +34,15 @@ async function start() {
   await connectDatabase();
   const app = createApp();
   const server = http.createServer(app);
-  attachSockets(server, app);
+  const io = attachSockets(server, app);
+  const stopScheduler = startShopScheduler(io);
 
   server.listen(env.port, () => {
     process.stdout.write(`Server listening on http://localhost:${env.port}\n`);
   });
 
   const shutdown = async () => {
+    stopScheduler();
     server.close();
     await mongoose.disconnect();
     if (memoryServer) await memoryServer.stop();

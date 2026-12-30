@@ -248,6 +248,21 @@ export function VendorLiveProvider({ children }) {
       }
     });
 
+    socket.on('vendor:status', (payload) => {
+      if (!payload || typeof payload.isOpen !== 'boolean') return;
+      const currentVendor = useAuthStore.getState().vendor;
+      if (currentVendor && currentVendor.isOpen !== payload.isOpen) {
+        useAuthStore.getState().setVendor({
+          ...currentVendor,
+          isOpen: payload.isOpen,
+        });
+      }
+      if (payload.slug) {
+        queryClient.invalidateQueries({ queryKey: ['public-vendor', payload.slug] });
+      }
+      queryClient.invalidateQueries({ queryKey: ['public-vendors-directory'] });
+    });
+
     return () => {
       socket.disconnect();
       setConnected(false);

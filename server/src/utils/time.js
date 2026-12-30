@@ -100,6 +100,33 @@ export function findNextOpenLabel(vendor, now = new Date()) {
   return null;
 }
 
+export function isWithinSchedule(vendor, now = new Date()) {
+  const openDays = Array.isArray(vendor.openDays)
+    ? vendor.openDays
+    : [0, 1, 2, 3, 4, 5, 6];
+  if (openDays.length === 0) return false;
+
+  const openMin = parseTimeToMinutes(vendor.openTime || '09:00', 9 * 60);
+  const closeMin = parseTimeToMinutes(vendor.closeTime || '21:00', 21 * 60);
+  const { dayIndex, minutes } = getIstWeekdayAndMinutes(now);
+
+  if (openMin === closeMin) {
+    return openDays.includes(dayIndex);
+  }
+
+  // Normal daytime window (e.g. 09:00 -> 21:00)
+  if (openMin < closeMin) {
+    return openDays.includes(dayIndex) && minutes >= openMin && minutes < closeMin;
+  }
+
+  // Overnight window (e.g. 18:00 -> 02:00 next day)
+  const prevDay = (dayIndex + 6) % 7;
+  return (
+    (openDays.includes(dayIndex) && minutes >= openMin) ||
+    (openDays.includes(prevDay) && minutes < closeMin)
+  );
+}
+
 export function getShopAvailability(vendor, now = new Date()) {
   const scheduleEnabled = Boolean(vendor.scheduleEnabled);
   const openDays = Array.isArray(vendor.openDays)
@@ -108,12 +135,12 @@ export function getShopAvailability(vendor, now = new Date()) {
   const openTime = vendor.openTime || '09:00';
   const closeTime = vendor.closeTime || '21:00';
 
-  // Manual ON always takes precedence over scheduled timings
-  if (vendor.isOpen) {
+  if (scheduleEnabled) {
+    const isOpenNow = isWithinSchedule(vendor, now);
     return {
-      isOpenNow: true,
-      isScheduledClosed: false,
-      nextOpenLabel: null,
+      isOpenNow,
+      isScheduledClosed: !isOpenNow,
+      nextOpenLabel: isOpenNow ? null : findNextOpenLabel(vendor, now),
       openTime,
       closeTime,
       openDays,
@@ -122,9 +149,9 @@ export function getShopAvailability(vendor, now = new Date()) {
   }
 
   return {
-    isOpenNow: false,
-    isScheduledClosed: scheduleEnabled,
-    nextOpenLabel: scheduleEnabled ? findNextOpenLabel(vendor, now) : null,
+    isOpenNow: Boolean(vendor.isOpen),
+    isScheduledClosed: false,
+    nextOpenLabel: null,
     openTime,
     closeTime,
     openDays,

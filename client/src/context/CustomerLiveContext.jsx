@@ -30,6 +30,7 @@ export function CustomerLiveProvider({ children }) {
 
   const socketRef = useRef(null);
   const watchedMapRef = useRef(new Map()); // publicId -> { tokenNumber, stallName }
+  const watchedShopsRef = useRef(new Set()); // slug
   const notifiedReadyRef = useRef(new Set());
   const pendingReadyAlertRef = useRef(null);
   const soundEnabledRef = useRef(soundEnabled);
@@ -51,10 +52,36 @@ export function CustomerLiveProvider({ children }) {
         socket.emit('order:watch', { publicId }, () => {});
         queryClient.invalidateQueries({ queryKey: ['public-order', publicId] });
       }
+      for (const slug of watchedShopsRef.current) {
+        socket.emit('shop:watch', { slug }, () => {});
+        queryClient.invalidateQueries({ queryKey: ['public-vendor', slug] });
+      }
     });
 
     socket.on('disconnect', () => {
       setConnected(false);
+    });
+
+    socket.on('vendor:status', (payload) => {
+      const slug = payload?.slug;
+      if (!slug) return;
+      queryClient.setQueryData(['public-vendor', slug], (old) => {
+        if (!old?.vendor) return old;
+        return {
+          ...old,
+          vendor: {
+            ...old.vendor,
+            isOpen: payload.isOpen,
+            isScheduledClosed: payload.isScheduledClosed,
+            scheduleEnabled: payload.scheduleEnabled,
+            nextOpenLabel: payload.nextOpenLabel,
+            openTime: payload.openTime ?? old.vendor.openTime,
+            closeTime: payload.closeTime ?? old.vendor.closeTime,
+            openDays: payload.openDays ?? old.vendor.openDays,
+          },
+        };
+      });
+      queryClient.invalidateQueries({ queryKey: ['public-vendors-directory'] });
     });
 
     socket.on('order:status', (payload) => {
@@ -211,6 +238,19 @@ export function CustomerLiveProvider({ children }) {
     ensureSocket();
   }, [ensureSocket]);
 
+  const watchShop = useCallback(
+    (slug) => {
+      if (!slug) return;
+      const clean = String(slug).toLowerCase();
+      watchedShopsRef.current.add(clean);
+      const socket = ensureSocket();
+      if (socket.connected) {
+        socket.emit('shop:watch', { slug: clean }, () => {});
+      }
+    },
+    [ensureSocket]
+  );
+
   const enableSound = useCallback(async () => {
     setSoundEnabled(true);
     requestNotificationPermission();
@@ -344,6 +384,7 @@ export function CustomerLiveProvider({ children }) {
       soundEnabled,
       soundEffect,
       connectPublic,
+      watchShop,
       watchOrder,
       triggerReadyAlert,
       stopCustomerAlert,
@@ -359,6 +400,7 @@ export function CustomerLiveProvider({ children }) {
       soundEnabled,
       soundEffect,
       connectPublic,
+      watchShop,
       watchOrder,
       triggerReadyAlert,
       stopCustomerAlert,
